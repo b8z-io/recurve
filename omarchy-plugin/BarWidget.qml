@@ -122,4 +122,14 @@ BarWidget {
   }
 
   Component.onCompleted: refresh()
+
+  // Handy from a terminal and for testing the bar without a mouse:
+  //   omarchy-shell b8z-io.eqomarchy open
+  IpcHandler {
+    target: root.moduleName
+
+    function open(): void { root.openApp() }
+    function toggle(): void { root.toggleRoute() }
+    function refreshStatus(): void { root.refresh() }
+  }
 }
