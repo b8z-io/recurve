@@ -28,8 +28,8 @@ package() {
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/eqomarchy.svg"
     install -Dm644 "$startdir/60-eqomarchy.conf" \
         "$pkgdir/etc/pipewire/pipewire.conf.d/60-eqomarchy.conf"
-    install -Dm644 "$startdir/eqomarchy-apply.service" \
-        "$pkgdir/usr/lib/systemd/user/eqomarchy-apply.service"
+    install -Dm644 "$startdir/eqomarchy-engine.service" \
+        "$pkgdir/usr/lib/systemd/user/eqomarchy-engine.service"
     install -Dm644 "$startdir/../presets/rew-harman-13-sep.json" \
         "$pkgdir/usr/share/eqomarchy/presets/rew-harman-13-sep.json"
     install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/eqomarchy/LICENSE"

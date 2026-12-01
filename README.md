@@ -31,10 +31,14 @@ them live, so nothing restarts and nothing glitches while you drag a value.
 ```sh
 git clone https://github.com/b8z-io/eqomarchy
 cd eqomarchy
-./bin/install          # makepkg -fsi: binary, launcher, icon, PipeWire sink
+./bin/install          # package, login service, bar widget
 ```
 
-`makepkg -i` needs your password for pacman. Then either reboot, or:
+`makepkg -i` needs your password for pacman. `bin/install` also enables
+`eqomarchy-engine.service`, which keeps the saved curve applied at login and
+after every PipeWire restart, and installs the bar widget.
+
+Then either reboot, or:
 
 ```sh
 systemctl --user restart pipewire     # the app offers this too, or press E
@@ -42,6 +46,36 @@ systemctl --user restart pipewire     # the app offers this too, or press E
 
 Open **eqOmarchy** from the launcher (`Super + Space`). Press **Use eqOmarchy**
 (or `D`) so everything plays through the equalizer.
+
+## Boot and the bar
+
+Two pieces keep it out of your way:
+
+- **`eqomarchy-engine.service`** (systemd user service) runs
+  `eqomarchy --apply --watch` offscreen. It pushes the saved curve as soon as
+  the sink exists, and again after PipeWire restarts, so a reboot or a package
+  update never leaves you flat.
+
+  ```sh
+  systemctl --user status eqomarchy-engine.service
+  systemctl --user disable --now eqomarchy-engine.service   # stop doing that
+  ```
+
+- **The bar widget** (`b8z-io.eqomarchy`) sits next to the audio icon. Accent
+  colour means audio is running through the correction; normal means the
+  hardware output is direct; dim means the PipeWire sink is not loaded.
+  Left click opens the window, right click switches between corrected and
+  direct, middle click refreshes.
+
+  ![eqOmarchy in the Omarchy bar](assets/bar.png)
+
+  ```sh
+  omarchy bar move b8z-io.eqomarchy --before omarchy.audio   # reposition
+  omarchy bar move b8z-io.eqomarchy --section centerEnd      # or elsewhere
+  ```
+
+  The widget lives in `omarchy-plugin/` in this repository and is copied to
+  `~/.config/omarchy/plugins/b8z-io.eqomarchy/` by `bin/install`.
 
 ## REW workflow
 
@@ -94,7 +128,7 @@ Presets live in `~/.config/eqomarchy/presets/*.json`; the live state is
   to restore it automatically:
 
   ```sh
-  systemctl --user enable --now eqomarchy-apply.service
+  systemctl --user enable --now eqomarchy-engine.service
   ```
 
 - If you ever copied the engine config into `~/.config/pipewire/` by hand,

@@ -1,6 +1,7 @@
 // eqOmarchy — a system-wide parametric equalizer for PipeWire, fed from REW.
 
 #include <QGuiApplication>
+#include <QFileInfo>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -14,9 +15,12 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    // `eqomarchy --apply` pushes the saved curve and exits, which lets a login
-    // service restore the EQ after a reboot.
-    const bool applyOnly = QStringList(argv, argv + argc).contains("--apply");
+    // `eqomarchy --apply` pushes the saved curve and exits; `--apply --watch`
+    // stays connected and pushes it again whenever PipeWire restarts, which is
+    // what the login service runs. Neither opens a window.
+    const QStringList arguments(argv, argv + argc);
+    const bool applyOnly = arguments.contains("--apply");
+    const bool watch = arguments.contains("--watch");
     if (applyOnly)
         qputenv("QT_QPA_PLATFORM", "offscreen");
 
@@ -41,7 +45,10 @@ int main(int argc, char *argv[]) {
     FilePicker picker;
 
     if (applyOnly) {
-        QTimer::singleShot(2000, &app, &QCoreApplication::quit);
+        // A one-shot still needs a moment for the sink to appear after a cold
+        // boot; the watched service simply lives on and retries by itself.
+        if (!watch)
+            QTimer::singleShot(3000, &app, &QCoreApplication::quit);
         return app.exec();
     }
 
@@ -59,10 +66,14 @@ int main(int argc, char *argv[]) {
 
     // `eqomarchy filters.txt` imports at startup, which is handy from a
     // terminal right after REW writes the file.
-    const QStringList arguments = app.arguments();
-    if (arguments.size() > 1) {
-        const QString path = arguments.at(1);
-        QTimer::singleShot(0, &backend, [&backend, path] { backend.importFile(QUrl::fromLocalFile(path)); });
+    for (int i = 1; i < arguments.size(); ++i) {
+        const QString argument = arguments.at(i);
+        if (argument.startsWith('-') || !QFileInfo::exists(argument))
+            continue;
+        QTimer::singleShot(0, &backend, [&backend, argument] {
+            backend.importFile(QUrl::fromLocalFile(argument));
+        });
+        break;
     }
 
     return app.exec();

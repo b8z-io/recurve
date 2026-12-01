@@ -437,6 +437,20 @@ void Backend::makeDefault() {
         showMessage(tr("The eqOmarchy output is not running yet."));
         return;
     }
+
+    // Remember the hardware output so the bar can offer a way back to it.
+    QProcess current;
+    current.start("pactl", {"get-default-sink"});
+    if (current.waitForFinished(400)) {
+        const QString name = QString::fromUtf8(current.readAllStandardOutput()).trimmed();
+        if (!name.isEmpty() && name != "eqomarchy.sink") {
+            const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+            QDir().mkpath(cache);
+            QFile file(cache + "/previous-sink");
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                file.write(name.toUtf8());
+        }
+    }
     if (QProcess::execute("wpctl", {"set-default", QString::number(id)}) != 0) {
         showMessage(tr("Could not switch the default output."));
         return;

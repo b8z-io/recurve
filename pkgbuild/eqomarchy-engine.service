@@ -1,0 +1,14 @@
+[Unit]
+Description=eqOmarchy room correction (applies the saved curve to PipeWire)
+Documentation=https://github.com/b8z-io/eqomarchy
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/eqomarchy --apply --watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

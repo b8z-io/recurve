@@ -1,0 +1,5 @@
+{
+  "tooltip.routed": "eqOmarchy · audio is running through the correction",
+  "tooltip.ready": "eqOmarchy · loaded but not in the audio path · right click to route",
+  "tooltip.missing": "eqOmarchy · engine not loaded · click to open"
+}

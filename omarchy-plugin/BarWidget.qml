@@ -1,0 +1,122 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+// Audio path for the room correction.
+//   accent = everything is playing through eqOmarchy's correction
+//   normal = the engine is loaded, but the hardware output is in use
+//   dim    = the PipeWire sink is not loaded at all
+// Left opens the EQ window, right switches between corrected and direct.
+BarWidget {
+  id: root
+  moduleName: "b8z-io.eqomarchy"
+
+  property bool routed: false
+  property bool present: false
+
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  function refresh() {
+    if (!probe.running)
+      probe.running = true
+  }
+
+  function openApp() {
+    // Focus the open window rather than stacking a second copy.
+    Quickshell.execDetached(["sh", "-c",
+      "if hyprctl clients -j 2>/dev/null | grep -q '\"class\": \"eqomarchy\"'; then " +
+      "  hyprctl dispatch focuswindow class:eqomarchy; " +
+      "else " +
+      "  eqomarchy >/dev/null 2>&1 & " +
+      "fi"])
+  }
+
+  function toggleRoute() {
+    // Remember what was playing before, so "direct" goes back to that device
+    // rather than to whichever sink enumerates first.
+    Quickshell.execDetached(["sh", "-c",
+      "cur=$(pactl get-default-sink 2>/dev/null); " +
+      "if [ \"$cur\" = eqomarchy.sink ]; then " +
+      "  prev=$(cat \"$HOME/.cache/eqomarchy/previous-sink\" 2>/dev/null); " +
+      "  [ -z \"$prev\" ] && prev=$(pactl list short sinks | awk '$2 != \"eqomarchy.sink\" && $2 !~ /HDMI|DisplayPort/ {print $2; exit}'); " +
+      "  [ -z \"$prev\" ] && prev=$(pactl list short sinks | awk '$2 != \"eqomarchy.sink\" && ($5 == \"RUNNING\" || $5 == \"IDLE\") {print $2; exit}'); " +
+      "  [ -z \"$prev\" ] && prev=$(pactl list short sinks | awk '$2 != \"eqomarchy.sink\" {print $2; exit}'); " +
+      "  [ -n \"$prev\" ] && pactl set-default-sink \"$prev\"; " +
+      "else " +
+      "  mkdir -p \"$HOME/.cache/eqomarchy\"; " +
+      "  printf '%s' \"$cur\" > \"$HOME/.cache/eqomarchy/previous-sink\"; " +
+      "  pactl set-default-sink eqomarchy.sink; " +
+      "fi"])
+    settle.restart()
+  }
+
+  function tooltipText() {
+    if (!root.present)
+      return strings.t("tooltip.missing")
+    if (root.routed)
+      return strings.t("tooltip.routed")
+    return strings.t("tooltip.ready")
+  }
+
+  BarIconButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    // nf-fa-sliders
+    text: String.fromCodePoint(0xF1DE)
+    active: root.routed
+    activeColor: Commons.Color.accent
+    dimmed: !root.present
+    tooltipText: root.tooltipText()
+    onPressed: function (mouseButton) {
+      if (mouseButton === Qt.RightButton)
+        root.toggleRoute()
+      else if (mouseButton === Qt.MiddleButton)
+        root.refresh()
+      else
+        root.openApp()
+    }
+  }
+
+  Process {
+    id: probe
+    command: ["sh", "-c",
+      "sink=$(pactl get-default-sink 2>/dev/null); " +
+      "present=$(pactl list short sinks 2>/dev/null | awk '$2 == \"eqomarchy.sink\" { found = 1 } END { print found ? 1 : 0 }'); " +
+      "routed=0; [ \"$sink\" = eqomarchy.sink ] && routed=1; " +
+      "printf '%s %s\\n' \"$routed\" \"$present\""]
+
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var parts = String(text).trim().split(/\s+/)
+        root.routed = parts[0] === "1"
+        root.present = parts[1] === "1"
+      }
+    }
+  }
+
+  // Polls gently: a device change is a rare event, and the bar should not run
+  // a shell every second.
+  Timer {
+    interval: 3000
+    running: true
+    repeat: true
+    onTriggered: root.refresh()
+  }
+
+  // A just-changed default takes a moment to show up in pactl.
+  Timer {
+    id: settle
+    interval: 600
+    onTriggered: root.refresh()
+  }
+
+  Component.onCompleted: refresh()
+}

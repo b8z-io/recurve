@@ -13,4 +13,21 @@ if [ -f "$USER_CONF" ]; then
 fi
 
 cd "$ROOT/pkgbuild"
-exec makepkg -fsi "$@"
+makepkg -fsi "$@"
+
+# The bar widget belongs to the user's shell config, not to a system package.
+PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/b8z-io.eqomarchy"
+mkdir -p "$PLUGIN_DIR/i18n"
+cp "$ROOT/omarchy-plugin/manifest.json" "$ROOT/omarchy-plugin/BarWidget.qml" "$PLUGIN_DIR/"
+cp "$ROOT/omarchy-plugin/i18n/en.json" "$PLUGIN_DIR/i18n/"
+
+# Keeps the saved curve applied at login and after every PipeWire restart.
+systemctl --user enable --now eqomarchy-engine.service 2>/dev/null || true
+
+# A new plugin is picked up when the shell restarts, not by a hot reload.
+omarchy restart shell >/dev/null 2>&1 || true
+
+echo
+echo "Restart audio once so PipeWire loads the sink:"
+echo "  systemctl --user restart pipewire"
+echo "Then open eqOmarchy and press D to make it the default output."
