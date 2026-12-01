@@ -3,5 +3,14 @@ set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 "$ROOT/bin/build"
+
+# A copy made while developing would build the sink a second time next to the
+# one the package installs.
+USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire.conf.d/60-eqomarchy.conf"
+if [ -f "$USER_CONF" ]; then
+    echo "Removing the development copy at $USER_CONF so the sink is built once."
+    rm -f "$USER_CONF"
+fi
+
 cd "$ROOT/pkgbuild"
 exec makepkg -fsi "$@"
