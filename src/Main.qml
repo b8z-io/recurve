@@ -1,0 +1,483 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 1020
+    height: 840
+    minimumWidth: 860
+    minimumHeight: 600
+    visible: true
+    title: "eqOmarchy"
+    color: "#121010"
+
+    Material.theme: Material.Dark
+    Material.accent: theme.accent
+    Material.roundedScale: theme.radius
+
+    readonly property color accent: theme.accent
+    readonly property color panel: "#1B1817"
+    readonly property color line: "#2C2726"
+    readonly property color ink: "#E5DCCC"
+    readonly property color dim: "#9C9188"
+
+    property bool helpVisible: false
+
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.bypass = !backend.bypass }
+    Shortcut { sequence: "I"; context: Qt.ApplicationShortcut; onActivated: picker.open(qsTr("Import REW filters")) }
+    Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: savePopup.open() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
+    Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
+    Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: backend.makeDefault() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            win.helpVisible = false
+            savePopup.close()
+        }
+    }
+
+    // REW writes a file; dragging it in is quicker than any dialog.
+    DropArea {
+        anchors.fill: parent
+        onDropped: (drop) => {
+            if (drop.hasUrls && drop.urls.length > 0)
+                backend.importFile(drop.urls[0])
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 62
+            color: win.panel
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                spacing: 12
+
+                Label {
+                    text: "eqOmarchy"
+                    color: "#F3EBDD"
+                    font.pixelSize: 21
+                    font.bold: true
+                }
+                Label {
+                    text: qsTr("parametric room correction")
+                    color: win.dim
+                    font.pixelSize: 12
+                }
+
+                Rectangle {
+                    Layout.preferredHeight: 24
+                    Layout.preferredWidth: stateLabel.implicitWidth + 18
+                    radius: Math.min(4, theme.radius)
+                    color: backend.engineState === "live" ? "#25301F"
+                         : backend.engineState === "missing" ? "#33291C" : "#33211F"
+                    border.color: backend.engineState === "live" ? "#3C5230"
+                                : backend.engineState === "missing" ? "#57442A" : "#57332F"
+
+                    Label {
+                        id: stateLabel
+                        anchors.centerIn: parent
+                        font.pixelSize: 11
+                        text: backend.engineState === "live" ? qsTr("engine live")
+                            : backend.engineState === "missing" ? qsTr("engine not loaded")
+                            : qsTr("PipeWire offline")
+                        color: backend.engineState === "live" ? "#B9CFA7"
+                             : backend.engineState === "missing" ? "#D8B77F" : "#E4A099"
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    visible: backend.engineLive && !backend.isDefaultSink
+                    text: qsTr("Use eqOmarchy")
+                    highlighted: true
+                    onClicked: backend.makeDefault()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Make this the output everything plays through")
+                }
+
+                Button {
+                    text: backend.bypass ? qsTr("Bypassed") : qsTr("Bypass")
+                    checkable: true
+                    checked: backend.bypass
+                    onToggled: backend.bypass = checked
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: win.line
+        }
+
+        Item {
+            id: curveArea
+            Layout.fillWidth: true
+            Layout.preferredHeight: 252
+
+            Curve {
+                anchors.fill: parent
+                anchors.margins: 12
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !backend.engineLive
+                color: "#E6121010"
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 60, 560)
+                    spacing: 10
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: backend.engineState === "missing"
+                              ? qsTr("The eqOmarchy output is not running")
+                              : qsTr("PipeWire is not reachable")
+                        color: win.ink
+                        font.pixelSize: 19
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                        color: win.dim
+                        text: backend.engineState === "missing"
+                              ? qsTr("Install the audio engine once, then restart PipeWire. After that the equalizer runs in the background, even when this window is closed.")
+                              : qsTr("Start the PipeWire user service, then press E to try again.")
+                    }
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: backend.engineState === "missing"
+                        highlighted: true
+                        text: qsTr("Set up the engine (E)")
+                        onClicked: backend.startEngine()
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: win.line
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            color: "#171414"
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 8
+
+                Item { Layout.preferredWidth: 20 }
+                Label {
+                    text: qsTr("ON")
+                    color: "#6F665F"
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 48
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    text: qsTr("TYPE")
+                    color: "#6F665F"
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 46
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    text: qsTr("FREQUENCY")
+                    color: "#6F665F"
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 110
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    text: qsTr("GAIN")
+                    color: "#6F665F"
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 102
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    text: qsTr("Q")
+                    color: "#6F665F"
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 80
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Item { Layout.fillWidth: true }
+            }
+        }
+
+        ListView {
+            id: bandList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            model: backend.bands
+            delegate: BandRow {}
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: win.line
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 68
+            color: win.panel
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 10
+
+                Label {
+                    text: qsTr("Preset")
+                    color: win.dim
+                    font.pixelSize: 12
+                }
+
+                ComboBox {
+                    id: presetBox
+                    Layout.preferredWidth: 230
+                    model: backend.presetNames
+                    displayText: backend.presetName !== "" ? backend.presetName : qsTr("Unsaved")
+                    currentIndex: Math.max(0, backend.presetNames.indexOf(backend.presetName))
+                    onActivated: backend.loadPreset(currentText)
+                }
+
+                Button {
+                    text: qsTr("Save…")
+                    onClicked: savePopup.open()
+                }
+                Button {
+                    text: qsTr("Import REW…")
+                    onClicked: picker.open(qsTr("Import REW filters"))
+                }
+                Button {
+                    text: qsTr("Flat")
+                    onClicked: backend.resetFlat()
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Label {
+                    text: qsTr("Preamp")
+                    color: win.dim
+                    font.pixelSize: 12
+                }
+                NumberField {
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 34
+                    value: backend.preamp
+                    from: -30
+                    to: 24
+                    decimals: 1
+                    onEdited: (v) => backend.preamp = v
+                }
+                Label {
+                    text: "dB"
+                    color: win.dim
+                    font.pixelSize: 12
+                }
+            }
+        }
+    }
+
+    // A message about what just happened, click to dismiss.
+    Rectangle {
+        id: toast
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 84
+        width: Math.min(parent.width - 48, toastText.implicitWidth + 36)
+        height: 38
+        radius: Math.min(4, theme.radius)
+        color: "#2A2321"
+        border.color: "#3D332F"
+        visible: backend.message !== ""
+        z: 5
+
+        Label {
+            id: toastText
+            anchors.centerIn: parent
+            text: backend.message
+            color: win.ink
+            font.pixelSize: 12
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: backend.clearMessage()
+        }
+
+        Timer {
+            id: toastTimer
+            interval: 8000
+            onTriggered: backend.clearMessage()
+        }
+
+        Connections {
+            target: backend
+            function onMessageChanged() {
+                if (backend.message !== "")
+                    toastTimer.restart()
+            }
+        }
+    }
+
+    Popup {
+        id: savePopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 400
+        modal: true
+        focus: true
+        padding: 22
+        closePolicy: Popup.CloseOnEscape
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+
+            Label {
+                text: qsTr("Save preset")
+                color: win.ink
+                font.pixelSize: 17
+            }
+
+            TextField {
+                id: nameField
+                Layout.fillWidth: true
+                text: backend.presetName
+                placeholderText: qsTr("Name, e.g. Office 13 Sep")
+                onAccepted: {
+                    backend.savePreset(text)
+                    savePopup.close()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    visible: backend.presetName !== ""
+                    text: qsTr("Delete")
+                    onClicked: {
+                        backend.deletePreset(backend.presetName)
+                        savePopup.close()
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: savePopup.close()
+                }
+                Button {
+                    text: qsTr("Save")
+                    highlighted: true
+                    onClicked: {
+                        backend.savePreset(nameField.text)
+                        savePopup.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: win.helpVisible
+        color: "#CC0B0909"
+        z: 20
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: win.helpVisible = false
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 460
+            height: helpColumn.implicitHeight + 48
+            radius: Math.min(6, theme.radius)
+            color: win.panel
+            border.color: win.line
+
+            ColumnLayout {
+                id: helpColumn
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 10
+
+                Label {
+                    text: qsTr("Keyboard")
+                    color: win.ink
+                    font.pixelSize: 18
+                    Layout.bottomMargin: 4
+                }
+
+                Repeater {
+                    model: [
+                        [qsTr("Space"), qsTr("Bypass on and off")],
+                        [qsTr("I"), qsTr("Import REW filters")],
+                        [qsTr("Ctrl+S"), qsTr("Save the current bands as a preset")],
+                        [qsTr("R"), qsTr("Reset flat")],
+                        [qsTr("E"), qsTr("Set up the audio engine")],
+                        [qsTr("D"), qsTr("Make eqOmarchy the default output")],
+                        [qsTr("?"), qsTr("This list")],
+                        [qsTr("Q"), qsTr("Quit")]
+                    ]
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Label {
+                            text: modelData[0]
+                            color: win.accent
+                            font.family: "monospace"
+                            font.pixelSize: 12
+                            Layout.preferredWidth: 70
+                        }
+                        Label {
+                            text: modelData[1]
+                            color: win.ink
+                            font.pixelSize: 12
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

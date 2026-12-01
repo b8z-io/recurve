@@ -1,0 +1,11 @@
+build/
+build-pkg/
+*.o
+*.moc
+moc_*.cpp
+qrc_*.cpp
+Makefile
+.qmake.stash
+pkgbuild/*.pkg.tar.*
+pkgbuild/src/
+pkgbuild/pkg/

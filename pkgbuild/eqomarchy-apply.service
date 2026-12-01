@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply the eqOmarchy correction to PipeWire
+Documentation=https://github.com/b8z-io/eqomarchy
+After=pipewire.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/eqomarchy --apply
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,37 @@
+// Presets and the remembered live state, one JSON file each.
+#pragma once
+
+#include "band.h"
+
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+struct Preset {
+    QString name;
+    double preamp = 0.0;
+    QVector<Band> bands;
+};
+
+class PresetStore {
+public:
+    explicit PresetStore(QString directory = {});
+
+    QString directory() const { return m_directory; }
+    QStringList names() const;
+
+    bool save(const Preset &preset, QString *error = nullptr) const;
+    bool load(const QString &name, Preset *preset, QString *error = nullptr) const;
+    bool remove(const QString &name, QString *error = nullptr);
+
+    bool saveState(const Preset &preset) const;
+    bool loadState(Preset *preset) const;
+
+    // A preset name is also a file name, so keep it to something a shell and a
+    // file system both like.
+    static QString slug(const QString &name);
+
+private:
+    QString m_directory;
+    QString m_statePath;
+};

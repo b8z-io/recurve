@@ -1,0 +1,16 @@
+{
+  "name": "REW Harman 13 Sep",
+  "preamp": -5.0,
+  "bands": [
+    { "enabled": true, "type": "LS", "freq": 40.0, "gain": 5.03, "q": 0.707 },
+    { "enabled": true, "type": "PK", "freq": 31.6, "gain": -5.31, "q": 4.64 },
+    { "enabled": true, "type": "PK", "freq": 38.7, "gain": -5.03, "q": 2.81 },
+    { "enabled": true, "type": "PK", "freq": 64.0, "gain": 3.00, "q": 2.34 },
+    { "enabled": true, "type": "PK", "freq": 66.5, "gain": -8.33, "q": 9.11 },
+    { "enabled": true, "type": "PK", "freq": 145.9, "gain": -4.87, "q": 11.37 },
+    { "enabled": true, "type": "PK", "freq": 155.6, "gain": 3.00, "q": 7.40 },
+    { "enabled": true, "type": "PK", "freq": 180.3, "gain": -9.24, "q": 6.62 },
+    { "enabled": true, "type": "PK", "freq": 390.1, "gain": -6.52, "q": 7.71 },
+    { "enabled": true, "type": "PK", "freq": 1102.7, "gain": -3.98, "q": 6.60 }
+  ]
+}

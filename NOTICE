@@ -1,0 +1,25 @@
+eqOmarchy
+Copyright 2026 the eqOmarchy authors
+
+This project is not a code fork. It reimplements, on PipeWire, the idea eqMac
+has on macOS: a system-wide parametric equalizer that takes Room EQ Wizard
+filter values.
+
+Ideas and workflow inspired by:
+
+  eqMac — macOS system-wide audio equalizer and volume mixer
+  https://github.com/bitgapp/eqMac
+  Copyright Roman Kisil and contributors, Apache License 2.0.
+
+App scaffolding (theme and translation handling, package layout) follows:
+
+  Omacut — a video trimmer for Omarchy
+  https://github.com/omacom-io/omacut
+  Copyright David Heinemeier Hansson, MIT License.
+
+The biquad coefficients and magnitude response match PipeWire's own filters
+(spa/plugins/audioconvert/biquad.c, the RBJ cookbook), so the drawn curve is
+the curve that runs.
+
+The audio engine is PipeWire's filter-chain module:
+  https://gitlab.freedesktop.org/pipewire/pipewire
