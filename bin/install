@@ -4,16 +4,17 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 "$ROOT/bin/build"
 
+cd "$ROOT/pkgbuild"
+makepkg -fsi "$@"
+
 # A copy made while developing would build the sink a second time next to the
-# one the package installs.
+# one the package just installed. Only remove it once the package is in place,
+# so a cancelled install never leaves the machine without its sink.
 USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire.conf.d/60-eqomarchy.conf"
 if [ -f "$USER_CONF" ]; then
     echo "Removing the development copy at $USER_CONF so the sink is built once."
     rm -f "$USER_CONF"
 fi
-
-cd "$ROOT/pkgbuild"
-makepkg -fsi "$@"
 
 # The bar widget belongs to the user's shell config, not to a system package.
 PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/b8z-io.eqomarchy"

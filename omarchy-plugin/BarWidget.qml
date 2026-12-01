@@ -28,10 +28,13 @@ BarWidget {
   }
 
   function openApp() {
-    // Focus the open window rather than stacking a second copy.
+    // Focus the open window rather than stacking a second copy. Hyprland 0.56
+    // runs its config in Lua, so focus goes through hyprctl eval; the classic
+    // dispatcher stays as a fallback for older releases.
     Quickshell.execDetached(["sh", "-c",
       "if hyprctl clients -j 2>/dev/null | grep -q '\"class\": \"eqomarchy\"'; then " +
-      "  hyprctl dispatch focuswindow class:eqomarchy; " +
+      "  hyprctl eval 'hl.dispatch(hl.dsp.focus({window=\"class:eqomarchy\"}))' >/dev/null 2>&1 || " +
+      "  hyprctl dispatch focuswindow class:eqomarchy >/dev/null 2>&1; " +
       "else " +
       "  eqomarchy >/dev/null 2>&1 & " +
       "fi"])
