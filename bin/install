@@ -6,6 +6,13 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 "$ROOT/bin/build"
 
+# The previous name is a different package, so pacman sees a conflict rather
+# than an upgrade. Remove it first; presets and state are migrated below.
+if pacman -Q eqomarchy >/dev/null 2>&1; then
+    echo "Removing the previous eqOmarchy package (same app, old name)..."
+    sudo pacman -R --noconfirm eqomarchy
+fi
+
 cd "$ROOT/pkgbuild"
 makepkg -fsi --noconfirm "$@"
 
