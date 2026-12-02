@@ -231,9 +231,10 @@ desk; switch it back and the speakers step out of the way of the music.
 ### The amplifier
 
 The Rotel is not really a component, it is a piece of my history. My dad bought
-it for me around the time I finished at Sheffield, over thirty years ago. The
-RA-820BX4 was not hugely powerful, but it was properly audiophile for the time.
-When I moved to a surround system I sold it to a friend.
+it for me around the time I finished at the University of Sheffield, over
+thirty years ago. The RA-820BX4 was not hugely powerful, but it was properly
+audiophile for the time. When I moved to a surround system I sold it to a
+friend.
 
 Years later I found the same model on eBay: refurbished and serviced, the main
 power capacitors, secondary filter capacitors, coupling capacitors and every
