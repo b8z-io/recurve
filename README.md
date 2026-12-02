@@ -79,13 +79,58 @@ Two pieces keep it out of your way:
   The widget lives in `omarchy-plugin/` in this repository and is copied to
   `~/.config/omarchy/plugins/b8z-io.recurve/` by `bin/install`.
 
-## REW workflow
+## Measuring with REW and a UMIK-1
 
-1. Measure, then in REW open **EQ** and let it generate its filters.
-2. **Export filter settings as text**.
-3. In Recurve press **I**, or drag the file onto the window.
-4. Set the preamp so the loudest point of the curve sits at or below 0 dB,
-   then **Ctrl+S** to keep it as a preset.
+Recurve does not measure anything itself. [Room EQ
+Wizard](https://www.roomeqwizard.com/) does the measuring and designs the
+filters; Recurve applies them to everything the machine plays. The first loop
+takes about twenty minutes.
+
+**You need**
+
+- REW, free, on any machine — it runs on macOS, Windows and Linux.
+- A measurement microphone. The miniDSP **UMIK-1** is the usual choice: USB, so
+  no interface or phantom power, and it ships with a calibration file for its
+  own serial number.
+- The speakers playing at the volume you actually listen at.
+
+**1. Measure the room**
+
+1. Put the mic where your head is — ear height, at the listening position. If
+   it points at the ceiling use the `90°` calibration file; if it points at the
+   speakers use the `0°` one.
+2. REW → **Preferences → Calibration** → load the UMIK-1 file that matches the
+   serial number printed on the microphone.
+3. Take the correction out of the path first: press `Space` in Recurve, or
+   right-click the bar icon to go direct. You are measuring the room, not the
+   equalizer.
+4. **Preferences → Soundcard**: output to the DAC, input to the UMIK-1, both at
+   48 kHz.
+5. Open the **SPL meter** and set the playback level so the sweep sits around
+   75 dB SPL at the listening position.
+6. **Measure** a 20 Hz–20 kHz sweep. Three or four sweeps averaged is plenty in
+   a quiet room; the average drops the one-off chair creak.
+
+**2. Design the correction**
+
+1. Open **EQ** in REW. Use the **Generic** equaliser — that is the parametric
+   PK / LS / HS set Recurve speaks — and choose a target: flat, or a house
+   curve such as the Harman one if you like a little low-end lift.
+2. Limit the range to what the speakers can actually do (say 30 Hz–16 kHz) and
+   keep **maximum boost** low, 0–6 dB. Cutting peaks works; boosting a null
+   mostly makes the amplifier work harder.
+3. **Match target** / **Auto EQ** places the filters; nudge them by hand if you
+   want. REW draws the predicted response as you go.
+4. **Export filter settings as text**.
+
+**3. Apply it**
+
+Drag the file onto Recurve, or press `I`. Bands, frequencies, gains, Q and the
+preamp come across, and the curve on screen is the curve that is running.
+
+If the export has no preamp line, lower **Preamp** until the highest point of
+the curve sits at or below 0 dB — that is what stops a boost clipping before it
+reaches the DAC. `Ctrl+S` keeps the result as a preset.
 
 The repository ships `REW Harman 13 Sep`, the correction this app was written
 for: a 10-band office measurement with a −5 dB preamp. A fresh install starts
@@ -146,6 +191,51 @@ Presets live in `~/.config/recurve/presets/*.json`; the live state is
 
 Requires `qt6-base`, `qt6-declarative`, `qt6-svg`, `pipewire` headers and
 `pkgconf`. Tested on Omarchy (Arch) on an M1 MacBook Pro with PipeWire 1.6.
+
+## The rig this was built on
+
+Recurve was written for one small, awkward office, and the difference it makes
+there is why the project exists. The chain is deliberately unfashionable, and
+the hi-fi is all second-hand:
+
+- **MacBook Pro (M1)** running Omarchy on Asahi Linux
+- **Loxjie D30** USB DAC
+- **Rotel RA-820BX4** integrated amplifier, 1991
+- **TDL RTL 2** transmission-line floorstanders, stacked with a pair of
+  **Q Acoustics 2030i**
+- a small, complex room with almost no treatment
+
+None of it is modern and the room is not kind. With the correction in, the A/B
+is not subtle: bypass it and the bottom end collapses into a boom around the
+desk; switch it back and the speakers step out of the way of the music.
+
+<p>
+  <img src="assets/rig/rotel-820bx4.jpg" width="430" alt="Rotel RA-820BX4">
+  <img src="assets/rig/rotel-plug.jpg" width="290" alt="The original plug, with thirty-year-old tape">
+</p>
+<p>
+  <img src="assets/rig/speakers.jpg" width="430" alt="TDL RTL 2 and Q Acoustics 2030i, stacked">
+</p>
+
+### The amplifier
+
+The Rotel is not really a component, it is a piece of my history. My dad bought
+it for me around the time I finished at Sheffield, over thirty years ago. The
+RA-820BX4 was not hugely powerful, but it was properly audiophile for the time.
+When I moved to a surround system I sold it to a friend.
+
+Years later I found the same model on eBay: refurbished and serviced, the main
+power capacitors, secondary filter capacitors, coupling capacitors and every
+other capacitor on the main board replaced with modern 105 °C
+Nichicon/Nippon-Chemicon/Panasonic parts, and the bias set to factory spec. It
+looked like a bargain, so I bought it.
+
+It arrived, and it was my original amplifier. My handwriting was on the plug.
+There were still bits of brown packing tape on the power cable, from a house
+move thirty years earlier.
+
+It is still driving the TDL RTL 2s I bought at the same time. The veneer needs
+redoing; everything else works.
 
 ## Credits
 
