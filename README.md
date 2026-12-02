@@ -61,9 +61,10 @@ Two pieces keep it out of your way:
   systemctl --user disable --now eqomarchy-engine.service   # stop doing that
   ```
 
-- **The bar widget** (`b8z-io.eqomarchy`) sits next to the audio icon. Accent
-  colour means audio is running through the correction; normal means the
-  hardware output is direct; dim means the PipeWire sink is not loaded.
+- **The bar widget** (`b8z-io.eqomarchy`) sits next to the audio icon. Green
+  means the correction is live, amber means it is bypassed (the window's
+  Space key, remembered in `state.json`), normal means the hardware output is
+  direct, and dim means the PipeWire sink is not loaded.
   Left click opens the window, right click switches between corrected and
   direct, middle click refreshes.
 

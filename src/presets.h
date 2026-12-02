@@ -24,8 +24,8 @@ public:
     bool load(const QString &name, Preset *preset, QString *error = nullptr) const;
     bool remove(const QString &name, QString *error = nullptr);
 
-    bool saveState(const Preset &preset) const;
-    bool loadState(Preset *preset) const;
+    bool saveState(const Preset &preset, bool bypass = false) const;
+    bool loadState(Preset *preset, bool *bypass = nullptr) const;
 
     // A preset name is also a file name, so keep it to something a shell and a
     // file system both like.

@@ -23,7 +23,9 @@ cp "$ROOT/omarchy-plugin/manifest.json" "$ROOT/omarchy-plugin/BarWidget.qml" "$P
 cp "$ROOT/omarchy-plugin/i18n/en.json" "$PLUGIN_DIR/i18n/"
 
 # Keeps the saved curve applied at login and after every PipeWire restart.
-systemctl --user enable --now eqomarchy-engine.service 2>/dev/null || true
+systemctl --user enable eqomarchy-engine.service 2>/dev/null || true
+# Restart, not just enable: an already-running service would keep the old binary.
+systemctl --user restart eqomarchy-engine.service 2>/dev/null || true
 
 # A new plugin is picked up when the shell restarts, not by a hot reload.
 omarchy restart shell >/dev/null 2>&1 || true

@@ -185,8 +185,11 @@ void Backend::bootstrap() {
     }
 
     Preset state;
-    if (m_store.loadState(&state)) {
+    bool bypass = false;
+    if (m_store.loadState(&state, &bypass)) {
+        m_bypass = bypass;
         adoptBands(state.bands, state.name, state.preamp, true);
+        emit bypassChanged();
     } else {
         Preset first;
         if (m_store.load(QStringLiteral("REW Harman 13 Sep"), &first))
@@ -514,7 +517,7 @@ void Backend::schedulePersist() {
 }
 
 void Backend::persistNow() {
-    m_store.saveState(currentPreset());
+    m_store.saveState(currentPreset(), m_bypass);
 }
 
 Preset Backend::currentPreset() const {

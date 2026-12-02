@@ -95,7 +95,7 @@ bool PresetStore::remove(const QString &name, QString *error) {
     return true;
 }
 
-bool PresetStore::saveState(const Preset &preset) const {
+bool PresetStore::saveState(const Preset &preset, bool bypass) const {
     if (!QDir().mkpath(QFileInfo(m_statePath).absolutePath()))
         return false;
 
@@ -105,6 +105,7 @@ bool PresetStore::saveState(const Preset &preset) const {
     QJsonObject object;
     object.insert("name", preset.name);
     object.insert("preamp", preset.preamp);
+    object.insert("bypass", bypass);
     object.insert("bands", bands);
 
     QSaveFile file(m_statePath);
@@ -114,7 +115,7 @@ bool PresetStore::saveState(const Preset &preset) const {
     return file.commit();
 }
 
-bool PresetStore::loadState(Preset *preset) const {
+bool PresetStore::loadState(Preset *preset, bool *bypass) const {
     QFile file(m_statePath);
     if (!file.open(QIODevice::ReadOnly))
         return false;
@@ -124,6 +125,8 @@ bool PresetStore::loadState(Preset *preset) const {
     const auto object = document.object();
     preset->name = object.value("name").toString();
     preset->preamp = object.value("preamp").toDouble(0.0);
+    if (bypass)
+        *bypass = object.value("bypass").toBool(false);
     preset->bands.clear();
     for (const auto &value : object.value("bands").toArray())
         preset->bands.append(bandFromJson(value.toObject()));

@@ -16,6 +16,7 @@ BarWidget {
 
   property bool routed: false
   property bool present: false
+  property bool bypass: false
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -62,9 +63,11 @@ BarWidget {
   function tooltipText() {
     if (!root.present)
       return strings.t("tooltip.missing")
-    if (root.routed)
-      return strings.t("tooltip.routed")
-    return strings.t("tooltip.ready")
+    if (!root.routed)
+      return strings.t("tooltip.ready")
+    if (root.bypass)
+      return strings.t("tooltip.bypassed")
+    return strings.t("tooltip.routed")
   }
 
   BarIconButton {
@@ -73,8 +76,12 @@ BarWidget {
     bar: root.bar
     // nf-fa-sliders
     text: String.fromCodePoint(0xF1DE)
-    active: root.routed
-    activeColor: Commons.Color.accent
+    active: root.routed && root.present && !root.bypass
+    activeColor: "#8FBF7F"
+    // Amber rather than green when the correction is switched off.
+    foreground: root.routed && root.bypass
+      ? "#D8B77F"
+      : (root.bar ? root.bar.barForeground : Commons.Color.foreground)
     dimmed: !root.present
     tooltipText: root.tooltipText()
     onPressed: function (mouseButton) {
@@ -93,7 +100,8 @@ BarWidget {
       "sink=$(pactl get-default-sink 2>/dev/null); " +
       "present=$(pactl list short sinks 2>/dev/null | awk '$2 == \"eqomarchy.sink\" { found = 1 } END { print found ? 1 : 0 }'); " +
       "routed=0; [ \"$sink\" = eqomarchy.sink ] && routed=1; " +
-      "printf '%s %s\\n' \"$routed\" \"$present\""]
+      "bypass=0; [ -f \"$HOME/.config/eqomarchy/state.json\" ] && grep -q '\"bypass\":true' \"$HOME/.config/eqomarchy/state.json\" && bypass=1; " +
+      "printf '%s %s %s\\n' \"$routed\" \"$present\" \"$bypass\""]
 
     stdout: StdioCollector {
       waitForEnd: true
@@ -101,6 +109,7 @@ BarWidget {
         var parts = String(text).trim().split(/\s+/)
         root.routed = parts[0] === "1"
         root.present = parts[1] === "1"
+        root.bypass = parts[2] === "1"
       }
     }
   }
