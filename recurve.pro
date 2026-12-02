@@ -3,7 +3,7 @@ QT += core gui qml quick quickcontrols2 dbus
 CONFIG += c++17 release link_pkgconfig
 PKGCONFIG += libpipewire-0.3
 
-TARGET = eqomarchy
+TARGET = recurve
 TEMPLATE = app
 
 HEADERS += \

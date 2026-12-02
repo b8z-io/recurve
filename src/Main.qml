@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 860
     minimumHeight: 600
     visible: true
-    title: "eqOmarchy"
+    title: "Recurve"
     color: "#121010"
 
     Material.theme: Material.Dark
@@ -67,7 +67,7 @@ ApplicationWindow {
                 spacing: 12
 
                 Label {
-                    text: "eqOmarchy"
+                    text: "Recurve"
                     color: "#F3EBDD"
                     font.pixelSize: 21
                     font.bold: true
@@ -103,7 +103,7 @@ ApplicationWindow {
 
                 Button {
                     visible: backend.engineLive && !backend.isDefaultSink
-                    text: qsTr("Use eqOmarchy")
+                    text: qsTr("Use Recurve")
                     highlighted: true
                     onClicked: backend.makeDefault()
                     ToolTip.visible: hovered
@@ -148,7 +148,7 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         text: backend.engineState === "missing"
-                              ? qsTr("The eqOmarchy output is not running")
+                              ? qsTr("The Recurve output is not running")
                               : qsTr("PipeWire is not reachable")
                         color: win.ink
                         font.pixelSize: 19
@@ -453,7 +453,7 @@ ApplicationWindow {
                         [qsTr("Ctrl+S"), qsTr("Save the current bands as a preset")],
                         [qsTr("R"), qsTr("Reset flat")],
                         [qsTr("E"), qsTr("Set up the audio engine")],
-                        [qsTr("D"), qsTr("Make eqOmarchy the default output")],
+                        [qsTr("D"), qsTr("Make Recurve the default output")],
                         [qsTr("?"), qsTr("This list")],
                         [qsTr("Q"), qsTr("Quit")]
                     ]

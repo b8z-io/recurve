@@ -25,7 +25,7 @@ struct PipewireEngine::Private {
     spa_hook nodeHook{};
 
     std::atomic<uint32_t> sinkId{0};
-    QString sinkName = QStringLiteral("eqomarchy.sink");
+    QString sinkName = QStringLiteral("recurve.sink");
 
     bool buildPod(uint8_t *buffer, size_t size,
                   const QVector<QPair<QString, double>> &controls, const spa_pod **pod);
@@ -187,7 +187,7 @@ bool PipewireEngine::start() {
 
     pw_init(nullptr, nullptr);
 
-    d->loop = pw_thread_loop_new("eqomarchy", nullptr);
+    d->loop = pw_thread_loop_new("recurve", nullptr);
     if (!d->loop)
         return false;
     d->context = pw_context_new(pw_thread_loop_get_loop(d->loop), nullptr, 0);

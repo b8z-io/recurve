@@ -1,4 +1,4 @@
-// Talks to the running PipeWire daemon: finds the eqOmarchy sink node and
+// Talks to the running PipeWire daemon: finds the Recurve sink node and
 // retunes its biquads through SPA_PROP_params.
 #pragma once
 

@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=eqOmarchy
+Name=Recurve
 GenericName=Room Equalizer
 Comment=Parametric room correction for PipeWire, fed from REW
-Exec=eqomarchy %f
-Icon=eqomarchy
+Exec=recurve %f
+Icon=recurve
 Terminal=false
 Categories=AudioVideo;Audio;Mixer;
 Keywords=equalizer;eq;pipewire;rew;audio;room;
-StartupWMClass=eqomarchy
+StartupWMClass=recurve
 MimeType=text/plain;

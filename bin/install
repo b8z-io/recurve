@@ -2,30 +2,46 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+
 "$ROOT/bin/build"
 
 cd "$ROOT/pkgbuild"
-makepkg -fsi "$@"
+makepkg -fsi --noconfirm "$@"
 
-# A copy made while developing would build the sink a second time next to the
-# one the package just installed. Only remove it once the package is in place,
-# so a cancelled install never leaves the machine without its sink.
-USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire.conf.d/60-eqomarchy.conf"
-if [ -f "$USER_CONF" ]; then
-    echo "Removing the development copy at $USER_CONF so the sink is built once."
-    rm -f "$USER_CONF"
+# --- migration from the eqOmarchy name (0.1.0) -----------------------------
+# Keep the presets and the live state; this only ever copies once.
+if [ -d "$CONFIG_HOME/eqomarchy" ] && [ ! -d "$CONFIG_HOME/recurve" ]; then
+    echo "Moving your eqOmarchy presets to $CONFIG_HOME/recurve"
+    cp -a "$CONFIG_HOME/eqomarchy" "$CONFIG_HOME/recurve"
+fi
+if [ -d "$HOME/.cache/eqomarchy" ] && [ ! -d "$HOME/.cache/recurve" ]; then
+    cp -a "$HOME/.cache/eqomarchy" "$HOME/.cache/recurve"
 fi
 
-# The bar widget belongs to the user's shell config, not to a system package.
-PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/b8z-io.eqomarchy"
+# The previous package's service and any development copy of its sink config.
+systemctl --user disable --now eqomarchy-engine.service 2>/dev/null || true
+rm -f "$CONFIG_HOME/systemd/user/default.target.wants/eqomarchy-engine.service"
+rm -f "$CONFIG_HOME/pipewire/pipewire.conf.d/60-eqomarchy.conf"
+
+# The bar widget id changed with the name.
+rm -rf "$CONFIG_HOME/omarchy/plugins/b8z-io.eqomarchy"
+PLUGIN_DIR="$CONFIG_HOME/omarchy/plugins/b8z-io.recurve"
 mkdir -p "$PLUGIN_DIR/i18n"
 cp "$ROOT/omarchy-plugin/manifest.json" "$ROOT/omarchy-plugin/BarWidget.qml" "$PLUGIN_DIR/"
 cp "$ROOT/omarchy-plugin/i18n/en.json" "$PLUGIN_DIR/i18n/"
+if [ -f "$CONFIG_HOME/omarchy/shell.json" ]; then
+    sed -i 's/b8z-io\.eqomarchy/b8z-io.recurve/g' "$CONFIG_HOME/omarchy/shell.json"
+fi
+# ---------------------------------------------------------------------------
 
-# Keeps the saved curve applied at login and after every PipeWire restart.
-systemctl --user enable eqomarchy-engine.service 2>/dev/null || true
+systemctl --user daemon-reload
+systemctl --user enable recurve-engine.service 2>/dev/null || true
 # Restart, not just enable: an already-running service would keep the old binary.
-systemctl --user restart eqomarchy-engine.service 2>/dev/null || true
+systemctl --user restart recurve-engine.service 2>/dev/null || true
+
+# Any window still running under the old name would confuse the launcher.
+pkill -x eqomarchy 2>/dev/null || true
 
 # A new plugin is picked up when the shell restarts, not by a hot reload.
 omarchy restart shell >/dev/null 2>&1 || true
@@ -33,4 +49,4 @@ omarchy restart shell >/dev/null 2>&1 || true
 echo
 echo "Restart audio once so PipeWire loads the sink:"
 echo "  systemctl --user restart pipewire"
-echo "Then open eqOmarchy and press D to make it the default output."
+echo "Then open Recurve and press D to make it the default output."

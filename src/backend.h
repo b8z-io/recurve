@@ -83,7 +83,7 @@ public:
 
     int revision() const { return m_revision; }
     QString message() const { return m_message; }
-    QString sinkName() const { return QStringLiteral("eqomarchy.sink"); }
+    QString sinkName() const { return QStringLiteral("recurve.sink"); }
 
     Q_INVOKABLE void setBand(int row, const QString &field, const QVariant &value);
     Q_INVOKABLE QVariantList curve(int points = 240) const;

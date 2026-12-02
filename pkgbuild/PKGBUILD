@@ -1,13 +1,15 @@
-# Maintainer: eqOmarchy
-pkgname=eqomarchy
-pkgver=0.1.0
+# Maintainer: Recurve
+pkgname=recurve
+pkgver=0.1.1
 pkgrel=1
-pkgdesc="System-wide parametric equalizer for PipeWire, fed from REW"
+pkgdesc="System-wide parametric room correction for PipeWire, fed from REW"
 arch=('aarch64' 'x86_64')
-url="https://github.com/b8z-io/eqomarchy"
-license=('Apache-2.0')
+url="https://github.com/b8z-io/recurve"
+license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'pipewire' 'xdg-desktop-portal')
 makedepends=('base-devel' 'pkgconf')
+conflicts=('eqomarchy')
+replaces=('eqomarchy')
 options=('!strip')
 source=()
 sha256sums=()
@@ -17,21 +19,21 @@ build() {
     rm -rf build-pkg
     mkdir -p build-pkg
     cd build-pkg
-    qmake6 ../eqomarchy.pro
+    qmake6 ../recurve.pro
     make -j"$(nproc)"
 }
 
 package() {
-    install -Dm755 "$startdir/../build-pkg/eqomarchy" "$pkgdir/usr/bin/eqomarchy"
-    install -Dm644 "$startdir/eqomarchy.desktop" "$pkgdir/usr/share/applications/eqomarchy.desktop"
-    install -Dm644 "$startdir/eqomarchy.svg" \
-        "$pkgdir/usr/share/icons/hicolor/scalable/apps/eqomarchy.svg"
-    install -Dm644 "$startdir/60-eqomarchy.conf" \
-        "$pkgdir/etc/pipewire/pipewire.conf.d/60-eqomarchy.conf"
-    install -Dm644 "$startdir/eqomarchy-engine.service" \
-        "$pkgdir/usr/lib/systemd/user/eqomarchy-engine.service"
+    install -Dm755 "$startdir/../build-pkg/recurve" "$pkgdir/usr/bin/recurve"
+    install -Dm644 "$startdir/recurve.desktop" "$pkgdir/usr/share/applications/recurve.desktop"
+    install -Dm644 "$startdir/recurve.svg" \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/recurve.svg"
+    install -Dm644 "$startdir/60-recurve.conf" \
+        "$pkgdir/etc/pipewire/pipewire.conf.d/60-recurve.conf"
+    install -Dm644 "$startdir/recurve-engine.service" \
+        "$pkgdir/usr/lib/systemd/user/recurve-engine.service"
     install -Dm644 "$startdir/../presets/rew-harman-13-sep.json" \
-        "$pkgdir/usr/share/eqomarchy/presets/rew-harman-13-sep.json"
-    install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/eqomarchy/LICENSE"
-    install -Dm644 "$startdir/../NOTICE" "$pkgdir/usr/share/licenses/eqomarchy/NOTICE"
+        "$pkgdir/usr/share/recurve/presets/rew-harman-13-sep.json"
+    install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/recurve/LICENSE"
+    install -Dm644 "$startdir/../NOTICE" "$pkgdir/usr/share/licenses/recurve/NOTICE"
 }

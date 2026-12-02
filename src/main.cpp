@@ -1,4 +1,4 @@
-// eqOmarchy — a system-wide parametric equalizer for PipeWire, fed from REW.
+// Recurve — a system-wide parametric equalizer for PipeWire, fed from REW.
 
 #include <QGuiApplication>
 #include <QFileInfo>
@@ -15,7 +15,7 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    // `eqomarchy --apply` pushes the saved curve and exits; `--apply --watch`
+    // `recurve --apply` pushes the saved curve and exits; `--apply --watch`
     // stays connected and pushes it again whenever PipeWire restarts, which is
     // what the login service runs. Neither opens a window.
     const QStringList arguments(argv, argv + argc);
@@ -25,13 +25,13 @@ int main(int argc, char *argv[]) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName("eqomarchy");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationName("recurve");
+    app.setApplicationVersion("0.1.1");
 
-    // Matches the window to eqomarchy.desktop, so the compositor (Wayland
+    // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
-    app.setDesktopFileName("eqomarchy");
-    app.setWindowIcon(QIcon::fromTheme("eqomarchy"));
+    app.setDesktopFileName("recurve");
+    app.setWindowIcon(QIcon::fromTheme("recurve"));
 
     QQuickStyle::setStyle("Material");
 
@@ -64,7 +64,7 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
 
-    // `eqomarchy filters.txt` imports at startup, which is handy from a
+    // `recurve filters.txt` imports at startup, which is handy from a
     // terminal right after REW writes the file.
     for (int i = 1; i < arguments.size(); ++i) {
         const QString argument = arguments.at(i);

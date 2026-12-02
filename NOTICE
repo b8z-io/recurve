@@ -1,17 +1,15 @@
-eqOmarchy
-Copyright 2026 the eqOmarchy authors
+Recurve
+Copyright (c) 2026 b8z-io
 
-This project is not a code fork. It reimplements, on PipeWire, the idea eqMac
-has on macOS: a system-wide parametric equalizer that takes Room EQ Wizard
-filter values.
-
-Ideas and workflow inspired by:
+Recurve is an independent project. It is not a fork, port, or derivative of
+eqMac's source code. The idea of a system-wide equalizer driven by Room EQ
+Wizard measurements comes from eqMac, credited as inspiration only:
 
   eqMac — macOS system-wide audio equalizer and volume mixer
   https://github.com/bitgapp/eqMac
   Copyright Roman Kisil and contributors, Apache License 2.0.
 
-App scaffolding (theme and translation handling, package layout) follows:
+The theme and translation scaffolding follow Omacut:
 
   Omacut — a video trimmer for Omarchy
   https://github.com/omacom-io/omacut

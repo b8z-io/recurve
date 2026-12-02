@@ -407,12 +407,12 @@ void Backend::resetFlat() {
 
 void Backend::startEngine() {
     const QString userConf = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                             + "/pipewire/pipewire.conf.d/60-eqomarchy.conf";
-    const QString systemConf = QStringLiteral("/etc/pipewire/pipewire.conf.d/60-eqomarchy.conf");
+                             + "/pipewire/pipewire.conf.d/60-recurve.conf";
+    const QString systemConf = QStringLiteral("/etc/pipewire/pipewire.conf.d/60-recurve.conf");
 
     if (!QFile::exists(userConf) && !QFile::exists(systemConf)) {
         if (!QDir().mkpath(QFileInfo(userConf).absolutePath())
-            || !QFile::copy(":/engine/60-eqomarchy.conf", userConf)) {
+            || !QFile::copy(":/engine/60-recurve.conf", userConf)) {
             showMessage(tr("Could not install the audio engine config in %1").arg(userConf));
             return;
         }
@@ -437,7 +437,7 @@ void Backend::startEngine() {
 void Backend::makeDefault() {
     const int id = m_engine->sinkId();
     if (id <= 0) {
-        showMessage(tr("The eqOmarchy output is not running yet."));
+        showMessage(tr("The Recurve output is not running yet."));
         return;
     }
 
@@ -446,7 +446,7 @@ void Backend::makeDefault() {
     current.start("pactl", {"get-default-sink"});
     if (current.waitForFinished(400)) {
         const QString name = QString::fromUtf8(current.readAllStandardOutput()).trimmed();
-        if (!name.isEmpty() && name != "eqomarchy.sink") {
+        if (!name.isEmpty() && name != "recurve.sink") {
             const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
             QDir().mkpath(cache);
             QFile file(cache + "/previous-sink");
@@ -459,7 +459,7 @@ void Backend::makeDefault() {
         return;
     }
     QTimer::singleShot(500, this, &Backend::refreshDefaultSink);
-    showMessage(tr("eqOmarchy is now the default output."));
+    showMessage(tr("Recurve is now the default output."));
 }
 
 void Backend::clearMessage() {
@@ -541,7 +541,7 @@ void Backend::refreshDefaultSink() {
     if (!process.waitForFinished(400))
         return;
     const QString name = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-    const bool isDefault = name == "eqomarchy.sink";
+    const bool isDefault = name == "recurve.sink";
     if (isDefault != m_isDefaultSink) {
         m_isDefaultSink = isDefault;
         emit defaultSinkChanged();

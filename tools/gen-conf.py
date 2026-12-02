@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the PipeWire filter chain that eqOmarchy retunes at runtime.
+"""Write the PipeWire filter chain that Recurve retunes at runtime.
 
 Every band owns a low shelf, a peak and a high shelf biquad. The one matching
 the band's current type carries its gain; the other two sit at 0 dB, which makes
@@ -10,7 +10,7 @@ Run from the repository root: tools/gen-conf.py
 from pathlib import Path
 
 BANDS = 16
-OUT = Path(__file__).resolve().parent.parent / "pkgbuild" / "60-eqomarchy.conf"
+OUT = Path(__file__).resolve().parent.parent / "pkgbuild" / "60-recurve.conf"
 
 nodes = [
     '{ type = builtin name = pre label = bq_highshelf '
@@ -32,7 +32,7 @@ for index in range(BANDS):
 node_text = "\n".join(f"                    {node}" for node in nodes)
 link_text = "\n".join(f"                    {link}" for link in links)
 
-OUT.write_text(f"""# eqOmarchy: a 16 band parametric equalizer as a virtual sink.
+OUT.write_text(f"""# Recurve: a 16 band parametric equalizer as a virtual sink.
 #
 # The app retunes the "bNls:Freq", "bNpk:Gain" ... control ports while audio
 # runs, so this file only has to be right once. It is loaded at PipeWire start;
@@ -40,8 +40,8 @@ OUT.write_text(f"""# eqOmarchy: a 16 band parametric equalizer as a virtual sink
 context.modules = [
     {{ name = libpipewire-module-filter-chain
         args = {{
-            node.description = "eqOmarchy"
-            media.name = "eqOmarchy"
+            node.description = "Recurve"
+            media.name = "Recurve"
             filter.graph = {{
                 nodes = [
 {node_text}
@@ -53,12 +53,12 @@ context.modules = [
             audio.channels = 2
             audio.position = [ FL FR ]
             capture.props = {{
-                node.name = "eqomarchy.sink"
+                node.name = "recurve.sink"
                 media.class = Audio/Sink
-                node.description = "eqOmarchy"
+                node.description = "Recurve"
             }}
             playback.props = {{
-                node.name = "eqomarchy.out"
+                node.name = "recurve.out"
                 node.passive = true
             }}
         }}

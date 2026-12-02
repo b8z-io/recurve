@@ -1,16 +1,17 @@
-# eqOmarchy
+# Recurve
 
 **System-wide parametric room correction for PipeWire, fed straight from Room EQ Wizard.**
 
-![eqOmarchy](assets/screenshot.png)
+![Recurve](assets/screenshot.png)
 
-eqOmarchy is what eqMac does on macOS — correction filters from Room EQ Wizard
-applied to everything the machine plays — but built the Omarchy way: a Qt Quick
-window, PipeWire underneath, one binary, and a launcher entry.
+Recurve applies the correction you measure in REW to everything the machine
+plays: a PipeWire sink to route audio through, a window to edit the curve, and
+a bar widget to switch it on and off.
 
-It is not a port of eqMac's code. eqMac is Swift on AVAudioEngine with its own
-kernel driver; this runs the filters inside PipeWire's filter-chain and retunes
-them live, so nothing restarts and nothing glitches while you drag a value.
+It is an independent project, not a fork or port. eqMac does this on macOS with
+Swift and its own audio driver; Recurve is C++/Qt and runs the filters inside
+PipeWire's filter-chain, retuning them live, so nothing restarts and nothing
+glitches while you drag a value.
 
 ## What it does
 
@@ -22,20 +23,20 @@ them live, so nothing restarts and nothing glitches while you drag a value.
   clip before it reaches your DAC.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
   run, with a handle on every audible band.
-- **Presets** as plain JSON in `~/.config/eqomarchy/presets/`.
+- **Presets** as plain JSON in `~/.config/recurve/presets/`.
 - **Runs in the background**: the EQ is a PipeWire sink, so audio is corrected
   whether this window is open or not.
 
 ## Install
 
 ```sh
-git clone https://github.com/b8z-io/eqomarchy
-cd eqomarchy
+git clone https://github.com/b8z-io/recurve
+cd recurve
 ./bin/install          # package, login service, bar widget
 ```
 
 `makepkg -i` needs your password for pacman. `bin/install` also enables
-`eqomarchy-engine.service`, which keeps the saved curve applied at login and
+`recurve-engine.service`, which keeps the saved curve applied at login and
 after every PipeWire restart, and installs the bar widget.
 
 Then either reboot, or:
@@ -44,45 +45,45 @@ Then either reboot, or:
 systemctl --user restart pipewire     # the app offers this too, or press E
 ```
 
-Open **eqOmarchy** from the launcher (`Super + Space`). Press **Use eqOmarchy**
+Open **Recurve** from the launcher (`Super + Space`). Press **Use Recurve**
 (or `D`) so everything plays through the equalizer.
 
 ## Boot and the bar
 
 Two pieces keep it out of your way:
 
-- **`eqomarchy-engine.service`** (systemd user service) runs
-  `eqomarchy --apply --watch` offscreen. It pushes the saved curve as soon as
+- **`recurve-engine.service`** (systemd user service) runs
+  `recurve --apply --watch` offscreen. It pushes the saved curve as soon as
   the sink exists, and again after PipeWire restarts, so a reboot or a package
   update never leaves you flat.
 
   ```sh
-  systemctl --user status eqomarchy-engine.service
-  systemctl --user disable --now eqomarchy-engine.service   # stop doing that
+  systemctl --user status recurve-engine.service
+  systemctl --user disable --now recurve-engine.service   # stop doing that
   ```
 
-- **The bar widget** (`b8z-io.eqomarchy`) sits next to the audio icon. Green
+- **The bar widget** (`b8z-io.recurve`) sits next to the audio icon. Green
   means the correction is live, amber means it is bypassed (the window's
   Space key, remembered in `state.json`), normal means the hardware output is
   direct, and dim means the PipeWire sink is not loaded.
   Left click opens the window, right click switches between corrected and
   direct, middle click refreshes.
 
-  ![eqOmarchy in the Omarchy bar](assets/bar.png)
+  ![Recurve in the Omarchy bar](assets/bar.png)
 
   ```sh
-  omarchy bar move b8z-io.eqomarchy --before omarchy.audio   # reposition
-  omarchy bar move b8z-io.eqomarchy --section centerEnd      # or elsewhere
+  omarchy bar move b8z-io.recurve --before omarchy.audio   # reposition
+  omarchy bar move b8z-io.recurve --section centerEnd      # or elsewhere
   ```
 
   The widget lives in `omarchy-plugin/` in this repository and is copied to
-  `~/.config/omarchy/plugins/b8z-io.eqomarchy/` by `bin/install`.
+  `~/.config/omarchy/plugins/b8z-io.recurve/` by `bin/install`.
 
 ## REW workflow
 
 1. Measure, then in REW open **EQ** and let it generate its filters.
 2. **Export filter settings as text**.
-3. In eqOmarchy press **I**, or drag the file onto the window.
+3. In Recurve press **I**, or drag the file onto the window.
 4. Set the preamp so the loudest point of the curve sits at or below 0 dB,
    then **Ctrl+S** to keep it as a preset.
 
@@ -99,14 +100,14 @@ on it; **Flat** clears everything.
 | `Ctrl+S` | Save the current bands as a preset |
 | `R` | Reset flat |
 | `E` | Install/restart the audio engine |
-| `D` | Make eqOmarchy the default output |
+| `D` | Make Recurve the default output |
 | `?` | Shortcut list |
 | `Q` | Quit |
 
 ## How it works
 
-`/etc/pipewire/pipewire.conf.d/60-eqomarchy.conf` builds one filter-chain sink
-named `eqomarchy.sink`. Every band owns three biquads in series — a low shelf,
+`/etc/pipewire/pipewire.conf.d/60-recurve.conf` builds one filter-chain sink
+named `recurve.sink`. Every band owns three biquads in series — a low shelf,
 a peak and a high shelf — and only the one matching the band's type carries its
 gain; the other two sit at 0 dB, which is transparent. That is what lets a band
 change type without rebuilding the graph.
@@ -115,8 +116,8 @@ The window talks to that node over PipeWire's client API and writes the
 `b0ls:Freq`, `b4pk:Gain`, `b15hs:Q` … control ports in batches. A whole curve
 change is one parameter update, applied between two audio buffers.
 
-Presets live in `~/.config/eqomarchy/presets/*.json`; the live state is
-`~/.config/eqomarchy/state.json`.
+Presets live in `~/.config/recurve/presets/*.json`; the live state is
+`~/.config/recurve/state.json`.
 
 ## Limits worth knowing
 
@@ -129,7 +130,7 @@ Presets live in `~/.config/eqomarchy/presets/*.json`; the live state is
   to restore it automatically:
 
   ```sh
-  systemctl --user enable --now eqomarchy-engine.service
+  systemctl --user enable --now recurve-engine.service
   ```
 
 - If you ever copied the engine config into `~/.config/pipewire/` by hand,
@@ -138,7 +139,7 @@ Presets live in `~/.config/eqomarchy/presets/*.json`; the live state is
 ## Build and test
 
 ```sh
-./bin/build      # qmake6 + make, into build/eqomarchy
+./bin/build      # qmake6 + make, into build/recurve
 ./bin/test       # biquad, REW parser and preset tests, offscreen
 ./bin/install    # package and install
 ```
@@ -148,9 +149,10 @@ Requires `qt6-base`, `qt6-declarative`, `qt6-svg`, `pipewire` headers and
 
 ## Credits
 
-Idea and workflow from [eqMac](https://github.com/bitgapp/eqMac) (Apache-2.0).
+The idea of a system-wide, REW-driven equalizer comes from
+[eqMac](https://github.com/bitgapp/eqMac) (Apache-2.0); no eqMac code is used.
 Theme and translation scaffolding follow
 [Omacut](https://github.com/omacom-io/omacut) (MIT). Filter coefficients match
 PipeWire's own. See `NOTICE`.
 
-Licensed under Apache-2.0.
+Licensed under MIT.
