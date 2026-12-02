@@ -181,6 +181,17 @@ Presets live in `~/.config/recurve/presets/*.json`; the live state is
 - If you ever copied the engine config into `~/.config/pipewire/` by hand,
   remove it after installing the package, or the sink is built twice.
 
+## Removal
+
+```sh
+systemctl --user disable --now recurve-engine.service
+sudo pacman -R recurve
+rm -rf ~/.config/recurve
+```
+
+That removes the binary, the PipeWire sink, the service and your presets. The
+bar widget is separate: `omarchy plugin remove b8z-io.recurve`.
+
 ## Build and test
 
 ```sh
