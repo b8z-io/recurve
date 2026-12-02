@@ -248,6 +248,9 @@ move thirty years earlier.
 It is still driving the TDL RTL 2s I bought at the same time. The veneer needs
 redoing; everything else works.
 
+When my dad died I found the original box in his garage, serial number
+matching the amplifier's. It is never leaving my possession again.
+
 ## Credits
 
 The idea of a system-wide, REW-driven equalizer comes from
