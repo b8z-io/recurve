@@ -252,7 +252,18 @@ redoing; everything else works.
 When my dad died I found the original box in his garage, serial number
 matching the amplifier's. It is never leaving my possession again.
 
+## Support
+
+Recurve is free, MIT, and collects nothing. If it earns a place in your signal
+chain, you can [buy me a coffee](https://buymeacoffee.com/batesyboy).
+
+Everything else — YouTube, Instagram, Mastodon, Bluesky, Reddit, X and the
+rest — is at [socials.batesyboy.com](https://socials.batesyboy.com). The code
+lives under [b8z-io](https://github.com/b8z-io) on GitHub.
+
 ## Credits
+
+Recurve is built by [Andy Bates](https://github.com/b8z-io).
 
 The idea of a system-wide, REW-driven equalizer comes from
 [eqMac](https://github.com/bitgapp/eqMac) (Apache-2.0); no eqMac code is used.
