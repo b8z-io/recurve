@@ -34,9 +34,11 @@ rm -f "$CONFIG_HOME/pipewire/pipewire.conf.d/60-eqomarchy.conf"
 # The bar widget id changed with the name.
 rm -rf "$CONFIG_HOME/omarchy/plugins/b8z-io.eqomarchy"
 PLUGIN_DIR="$CONFIG_HOME/omarchy/plugins/b8z-io.recurve"
-mkdir -p "$PLUGIN_DIR/i18n"
+mkdir -p "$PLUGIN_DIR/i18n" "$PLUGIN_DIR/bin"
 cp "$ROOT/omarchy-plugin/manifest.json" "$ROOT/omarchy-plugin/BarWidget.qml" "$PLUGIN_DIR/"
 cp "$ROOT/omarchy-plugin/i18n/en.json" "$PLUGIN_DIR/i18n/"
+cp "$ROOT/omarchy-plugin/bin/recurve-output" "$PLUGIN_DIR/bin/recurve-output"
+chmod +x "$PLUGIN_DIR/bin/recurve-output"
 if [ -f "$CONFIG_HOME/omarchy/shell.json" ]; then
     sed -i 's/b8z-io\.eqomarchy/b8z-io.recurve/g' "$CONFIG_HOME/omarchy/shell.json"
 fi

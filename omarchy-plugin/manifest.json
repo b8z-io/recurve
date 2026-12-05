@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "b8z-io.recurve",
   "name": "Recurve",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "b8z-io",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "description": "Room-correction status for Recurve: shows whether audio runs through the EQ, opens the window, and switches the output back to the hardware.",
   "kinds": [
     "bar-widget"
