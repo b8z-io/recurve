@@ -1,7 +1,7 @@
 # Maintainer: Recurve
 pkgname=recurve
 pkgver=0.1.1
-pkgrel=1
+pkgrel=3
 pkgdesc="System-wide parametric room correction for PipeWire, fed from REW"
 arch=('aarch64' 'x86_64')
 url="https://github.com/b8z-io/recurve"
@@ -25,6 +25,7 @@ build() {
 
 package() {
     install -Dm755 "$startdir/../build-pkg/recurve" "$pkgdir/usr/bin/recurve"
+    install -Dm755 "$startdir/../scripts/recurve-output" "$pkgdir/usr/bin/recurve-output"
     install -Dm644 "$startdir/recurve.desktop" "$pkgdir/usr/share/applications/recurve.desktop"
     install -Dm644 "$startdir/recurve.svg" \
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/recurve.svg"

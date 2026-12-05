@@ -1,0 +1,136 @@
+#!/bin/bash
+# Recurve output router.
+#
+# Links the filter-chain's playback node (recurve.out) to a chosen hardware
+# sink, and can point the default output at Recurve's corrected sink or back at
+# hardware. This survives reboots because it does not modify the packaged
+# PipeWire config: it moves the live links, which the Recurve engine reapplies.
+#
+# Usage:
+#   recurve-output list                 # hardware sinks Recurve can feed
+#   recurve-output target [sink]        # print / set the remembered target
+#   recurve-output route [sink]         # corrected: target <- recurve.out, default -> recurve.sink
+#   recurve-output direct               # direct: default -> remembered hardware sink
+#   recurve-output status               # one line for the bar: routed present target
+set -uo pipefail
+
+STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/recurve"
+TARGET_FILE="$STATE_DIR/output-sink"
+PREV_FILE="$STATE_DIR/previous-sink"
+
+recurve_out=recurve.out
+recurve_sink=recurve.sink
+
+# Every sink except Recurve's own corrected sink, with a human label.
+#   - Built-in audio needs the port to tell HDMI/DisplayPort/headphones apart,
+#     so its full Description ("Built-in Audio HDMI Output (Stereo)") is kept.
+#   - A USB DAC is a single named device; its Description tacks on the ALSA
+#     port ("LOXJIE AUDIO Analog Stereo"), so show the card name instead
+#     ("LOXJIE AUDIO").
+hardware_sinks() {
+  LC_ALL=C pactl list sinks 2>/dev/null | awk '
+    /^Sink #/ {
+      if (name ~ /^(alsa|bluez)_output\./) emit(name)
+      name=""; desc=""; card=""; inprops=0
+    }
+    /^[[:space:]]*Name: / { name=$2 }
+    /^[[:space:]]*Description: / { sub(/^[[:space:]]*Description: /, ""); desc=$0 }
+    /^[[:space:]]*Properties:/ { inprops=1 }
+    inprops && /^[[:space:]]*device.description = / {
+      c=$0; sub(/.*device.description = "/, "", c); sub(/"$/, "", c); card=c
+    }
+    function emit(n,   label) {
+      label = desc
+      # A USB card is a single named device: name it "<card> USB DAC" rather
+      # than its ALSA port ("LOXJIE AUDIO Analog Stereo").
+      if (n ~ /^alsa_output\.usb-/ && card != "") label = card " USB DAC"
+      printf "%s\t%s\n", n, label
+    }
+    END { if (name ~ /^(alsa|bluez)_output\./) emit(name) }
+  '
+}
+
+resolve_target() {
+  if [[ -f $TARGET_FILE ]]; then
+    local t
+    t="$(<"$TARGET_FILE")"
+    if [[ -n $t ]] && hardware_sinks | cut -f1 | grep -qx -- "$t"; then
+      printf '%s\n' "$t"; return 0
+    fi
+  fi
+  # Nothing remembered, or the device is gone: prefer a running/idle hardware
+  # sink that is not HDMI/DisplayPort, then any hardware sink.
+  local fallback
+  fallback="$(LC_ALL=C pactl list short sinks 2>/dev/null |
+    awk '$2 ~ /^(alsa|bluez)_output\./ && $2 !~ /HDMI|DisplayPort/ && ($5 == "RUNNING" || $5 == "IDLE") {print $2; exit}')"
+  [[ -z $fallback ]] && fallback="$(LC_ALL=C pactl list short sinks 2>/dev/null |
+    awk '$2 ~ /^(alsa|bluez)_output\./ && $2 !~ /HDMI|DisplayPort/ {print $2; exit}')"
+  [[ -z $fallback ]] && fallback="$(LC_ALL=C pactl list short sinks 2>/dev/null |
+    awk '$2 ~ /^(alsa|bluez)_output\./ {print $2; exit}')"
+  printf '%s\n' "$fallback"
+}
+
+# Drop every link from recurve.out, then wire it to the requested sink. Port
+# names on the sink are playback_FL/FR.
+link_out_to() {
+  local sink="$1" our dst
+  # Unlink every port currently fed by recurve.out (by its exact name).
+  while read -r our dst; do
+    [[ -n $our && -n $dst ]] && pw-link -d "$our" "$dst" 2>/dev/null
+  done < <(pw-link -l 2>/dev/null | awk '
+    /^recurve\.out:/ { our=$1 }
+    /^[[:space:]]*\|->/ && our != "" { print our, $2 }')
+
+  # Wire to the chosen sink. ports of an ALSA sink are playback_FL/FR.
+  pw-link "$recurve_out:output_FL" "${sink}:playback_FL" 2>/dev/null
+  pw-link "$recurve_out:output_FR" "${sink}:playback_FR" 2>/dev/null
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+  list)
+    hardware_sinks
+    ;;
+  target)
+    if [[ -n ${2:-} ]]; then
+      mkdir -p "$STATE_DIR"
+      printf '%s' "$2" > "$TARGET_FILE"
+      printf '%s\n' "$2"
+    else
+      resolve_target
+    fi
+    ;;
+  route)
+    target="${2:-$(resolve_target)}"
+    [[ -z $target ]] && { echo "no hardware sink to feed" >&2; exit 1; }
+    mkdir -p "$STATE_DIR"
+    printf '%s' "$target" > "$TARGET_FILE"
+    # Remember where direct output should return to.
+    cur="$(pactl get-default-sink 2>/dev/null)"
+    if [[ -n $cur && $cur != "$recurve_sink" ]]; then
+      printf '%s' "$cur" > "$PREV_FILE"
+    fi
+    link_out_to "$target"
+    pactl set-default-sink "$recurve_sink" 2>/dev/null
+    printf '%s\n' "$target"
+    ;;
+  direct)
+    prev="$(cat "$PREV_FILE" 2>/dev/null)"
+    [[ -z $prev ]] && prev="$(resolve_target)"
+    pactl set-default-sink "$prev" 2>/dev/null
+    printf '%s\n' "$prev"
+    ;;
+  status)
+    routed=0; present=0
+    [[ "$(pactl get-default-sink 2>/dev/null)" == "$recurve_sink" ]] && routed=1
+    pactl list short sinks 2>/dev/null | awk -v s="$recurve_sink" '$2 == s { found = 1 } END { exit !found }' && present=1
+    target="$(resolve_target)"
+    linked=0
+    pw-link -l 2>/dev/null | grep -A3 "^recurve\.out:" | grep -q -- "$target" && linked=1
+    printf '%s %s %s %s\n' "$routed" "$present" "${target:-none}" "$linked"
+    ;;
+  *)
+    echo "usage: recurve-output {list|target [sink]|route [sink]|direct|status}" >&2
+    exit 2
+    ;;
+esac

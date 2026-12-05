@@ -462,6 +462,57 @@ void Backend::makeDefault() {
     showMessage(tr("Recurve is now the default output."));
 }
 
+QVariantList Backend::availableOutputs() {
+    QVariantList outputs;
+    QProcess process;
+    process.start("recurve-output", {"list"});
+    if (!process.waitForFinished(800)) {
+        process.kill();
+        process.waitForFinished(200);
+        return outputs;
+    }
+    const QList<QByteArray> lines = process.readAllStandardOutput().split('\n');
+    for (const QByteArray &line : lines) {
+        if (line.trimmed().isEmpty())
+            continue;
+        const QList<QByteArray> fields = line.split('\t');
+        const QString name = QString::fromUtf8(fields.value(0)).trimmed();
+        if (name.isEmpty())
+            continue;
+        // Only real output hardware; skip another processor and this sink.
+        if (!(name.startsWith("alsa_output.") || name.startsWith("bluez_output.")))
+            continue;
+        QString description = QString::fromUtf8(fields.value(1)).trimmed();
+        if (description.isEmpty())
+            description = name;
+        QVariantMap entry;
+        entry.insert("name", name);
+        entry.insert("description", description);
+        outputs.append(entry);
+    }
+    return outputs;
+}
+
+bool Backend::routeTo(const QString &sink) {
+    if (sink.isEmpty())
+        return false;
+    QProcess process;
+    process.start("recurve-output", {"route", sink});
+    if (!process.waitForFinished(2000)) {
+        process.kill();
+        process.waitForFinished(200);
+        showMessage(tr("Timed out switching the output."));
+        return false;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        showMessage(tr("Could not switch the output."));
+        return false;
+    }
+    QTimer::singleShot(400, this, &Backend::refreshDefaultSink);
+    showMessage(tr("Recurve now feeds the selected output."));
+    return true;
+}
+
 void Backend::clearMessage() {
     if (m_message.isEmpty())
         return;

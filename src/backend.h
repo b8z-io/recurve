@@ -100,6 +100,11 @@ public:
 
     Q_INVOKABLE void startEngine();
     Q_INVOKABLE void makeDefault();
+    // Hardware outputs Recurve can feed, as [{ "name": node, "description": label }].
+    // Reads the same helper the bar widget uses so there is one source of truth.
+    Q_INVOKABLE QVariantList availableOutputs();
+    // Route Recurve's corrected stream into the named hardware sink.
+    Q_INVOKABLE bool routeTo(const QString &sink);
     Q_INVOKABLE void clearMessage();
 
 signals:

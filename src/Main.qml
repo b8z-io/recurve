@@ -111,6 +111,15 @@ ApplicationWindow {
                 }
 
                 Button {
+                    id: outputButton
+                    visible: backend.engineLive
+                    text: qsTr("Output")
+                    onClicked: outputPopup.open()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Choose which speaker or output Recurve feeds")
+                }
+
+                Button {
                     text: backend.bypass ? qsTr("Bypassed") : qsTr("Bypass")
                     checkable: true
                     checked: backend.bypass
@@ -409,6 +418,71 @@ ApplicationWindow {
                         backend.savePreset(nameField.text)
                         savePopup.close()
                     }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: outputPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 460
+        modal: true
+        focus: true
+        padding: 22
+        closePolicy: Popup.CloseOnEscape
+
+        // Re-read each time it opens: devices come and go.
+        property var devices: []
+        onOpened: devices = backend.availableOutputs()
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+
+            Label {
+                text: qsTr("Recurve output")
+                color: win.ink
+                font.pixelSize: 17
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Correction plays into this speaker or output.")
+                color: win.dim
+            }
+
+            Repeater {
+                model: outputPopup.devices
+                delegate: Button {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: modelData.description
+                    ToolTip.visible: hovered
+                    ToolTip.text: modelData.name
+                    onClicked: {
+                        backend.routeTo(modelData.name)
+                        outputPopup.close()
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                visible: outputPopup.devices.length === 0
+                text: qsTr("No outputs found yet.")
+                color: win.dim
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Close")
+                    onClicked: outputPopup.close()
                 }
             }
         }
