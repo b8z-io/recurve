@@ -25,14 +25,15 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.bypass = !backend.bypass }
-    Shortcut { sequence: "I"; context: Qt.ApplicationShortcut; onActivated: picker.open(qsTr("Import REW filters")) }
-    Shortcut { sequence: "W"; context: Qt.ApplicationShortcut; onActivated: rewPopup.open() }
+    Shortcut { sequence: "Space"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.bypass = !backend.bypass }
+    Shortcut { sequence: "I"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: picker.open(qsTr("Import REW filters")) }
+    Shortcut { sequence: "W"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: rewPopup.open() }
+    Shortcut { sequence: "M"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: measurePopup.open() }
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: savePopup.open() }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
-    Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
-    Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: backend.makeDefault() }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "R"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
+    Shortcut { sequence: "E"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
+    Shortcut { sequence: "D"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.makeDefault() }
+    Shortcut { sequence: "Q"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut {
         sequence: "Escape"
@@ -286,8 +287,29 @@ ApplicationWindow {
                     onMoved: (v) => backend.treble = v
                 }
 
+                Item { Layout.preferredWidth: 12 }
                 Label {
-                    Layout.preferredWidth: 120
+                    text: qsTr("Preamp")
+                    color: win.dim
+                    font.pixelSize: 12
+                }
+                NumberField {
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 34
+                    value: backend.preamp
+                    from: -30
+                    to: 24
+                    decimals: 1
+                    onEdited: (v) => backend.preamp = v
+                }
+                Label {
+                    text: "dB"
+                    color: win.dim
+                    font.pixelSize: 12
+                }
+
+                Label {
+                    Layout.preferredWidth: 92
                     horizontalAlignment: Text.AlignRight
                     // Room for rounding: a safe preamp lands on zero.
                     readonly property bool hot: backend.peakDb > 0.1
@@ -321,7 +343,7 @@ ApplicationWindow {
 
                 ComboBox {
                     id: presetBox
-                    Layout.preferredWidth: 230
+                    Layout.preferredWidth: 190
                     model: backend.presetNames
                     displayText: backend.presetName !== "" ? backend.presetName : qsTr("Unsaved")
                     currentIndex: Math.max(0, backend.presetNames.indexOf(backend.presetName))
@@ -331,6 +353,12 @@ ApplicationWindow {
                 Button {
                     text: qsTr("Save…")
                     onClicked: savePopup.open()
+                }
+                Button {
+                    text: qsTr("Measure…")
+                    onClicked: measurePopup.open()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Measure the room with a microphone and work out the correction")
                 }
                 Button {
                     text: qsTr("Import REW…")
@@ -348,26 +376,6 @@ ApplicationWindow {
                 }
 
                 Item { Layout.fillWidth: true }
-
-                Label {
-                    text: qsTr("Preamp")
-                    color: win.dim
-                    font.pixelSize: 12
-                }
-                NumberField {
-                    Layout.preferredWidth: 84
-                    Layout.preferredHeight: 34
-                    value: backend.preamp
-                    from: -30
-                    to: 24
-                    decimals: 1
-                    onEdited: (v) => backend.preamp = v
-                }
-                Label {
-                    text: "dB"
-                    color: win.dim
-                    font.pixelSize: 12
-                }
             }
         }
     }
@@ -476,6 +484,8 @@ ApplicationWindow {
 
     RewPopup { id: rewPopup }
 
+    MeasurePopup { id: measurePopup }
+
     Popup {
         id: outputPopup
         parent: Overlay.overlay
@@ -576,6 +586,7 @@ ApplicationWindow {
                 Repeater {
                     model: [
                         [qsTr("Space"), qsTr("Bypass on and off")],
+                        [qsTr("M"), qsTr("Measure the room")],
                         [qsTr("I"), qsTr("Import REW filters")],
                         [qsTr("W"), qsTr("Take filters from a running REW")],
                         [qsTr("Ctrl+S"), qsTr("Save the current bands as a preset")],

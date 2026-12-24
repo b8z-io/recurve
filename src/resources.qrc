@@ -3,8 +3,10 @@
         <file>Main.qml</file>
         <file>BandRow.qml</file>
         <file>Curve.qml</file>
+        <file>MeasurePopup.qml</file>
         <file>NumberField.qml</file>
         <file>RewPopup.qml</file>
+        <file>RoomCurve.qml</file>
         <file>ToneSlider.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="engine/60-recurve.conf">../pkgbuild/60-recurve.conf</file>

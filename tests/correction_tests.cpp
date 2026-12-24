@@ -195,9 +195,11 @@ void CorrectionTests::averagesPositions() {
     for (ResponsePoint &point : b)
         point.db += 10.0 * std::log10(3.0);
     b[5].clearDb = 12.0;
+    a[5].clearDb = 12.0;
     const Response average = averageResponses({a, b});
     QVERIFY(std::abs(average[100].db - a[100].db - 10.0 * std::log10(2.0)) < 1e-9);
-    QCOMPARE(average[5].clearDb, 12.0);
+    QVERIFY(std::abs(average[5].clearDb - 12.0) < 1e-9);
+    QVERIFY(std::abs(average[100].clearDb - 40.0) < 1e-9);
     QVERIFY(averageResponses({}).isEmpty());
 }
 

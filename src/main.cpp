@@ -11,6 +11,7 @@
 
 #include "backend.h"
 #include "filepicker.h"
+#include "measurer.h"
 #include "rewsession.h"
 #include "theme.h"
 #include "translator.h"
@@ -27,7 +28,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("recurve");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
 
     // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -54,6 +55,8 @@ int main(int argc, char *argv[]) {
     }
 
     RewSession rew;
+    Measurer measurer;
+    FilePicker calibrationPicker;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -61,7 +64,12 @@ int main(int argc, char *argv[]) {
     QObject::connect(&picker, &FilePicker::failed, &backend, &Backend::note);
     QObject::connect(&rew, &RewSession::filtersReady, &backend, &Backend::adoptRewFilters);
     QObject::connect(&rew, &RewSession::failed, &backend, &Backend::note);
+    QObject::connect(&calibrationPicker, &FilePicker::picked, &measurer, &Measurer::loadCalibration);
+    QObject::connect(&calibrationPicker, &FilePicker::failed, &backend, &Backend::note);
+    QObject::connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
     engine.rootContext()->setContextProperty("rew", &rew);
+    engine.rootContext()->setContextProperty("measurer", &measurer);
+    engine.rootContext()->setContextProperty("calibrationPicker", &calibrationPicker);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

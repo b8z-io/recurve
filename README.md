@@ -16,6 +16,8 @@ glitches while you drag a value.
 ## What it does
 
 - **16 parametric bands**, each a peak, low shelf or high shelf.
+- **Measures your room**: *Measure…* sweeps each speaker, records a measurement
+  microphone and works out the bands. No other software needed.
 - **Imports REW directly**: *Export filter settings as text* (and AutoEQ's
   `ParametricEQ.txt`, and `Biquad`-style config lines). Shelf slope `S` is
   converted to Q the way REW means it.
@@ -149,11 +151,34 @@ The repository ships `REW Harman 13 Sep`, the correction this app was written
 for: a 10-band office measurement with a −5 dB preamp. A fresh install starts
 on it; **Flat** clears everything.
 
+## Measuring with Recurve
+
+You need a measurement microphone, such as a miniDSP UMIK-1, and its
+calibration file.
+
+1. Pause all music and press `M`. Choose the speakers and the microphone, and
+   load the calibration file: the 90° one with the microphone pointing up.
+2. Put the microphone where your head normally is and press **Measure**. Each
+   speaker plays one rising tone of about five seconds, straight to the
+   hardware and past the current correction. Start with a low sweep level and
+   raise it if Recurve says the bass is lost in the room's noise.
+3. Repeat at four more places around your seat.
+4. Choose **Flat** or **Harman** and press **Use this**. It is saved as a new
+   preset; the ones you have are left alone.
+
+**Stop** or `Escape` silences a sweep at once, and an overloading microphone
+stops it by itself. Peaks and broad dips are corrected up to 500 Hz. Deep
+narrow dips are mostly left: they are cancellations, and EQ cannot fill them.
+The correction never cuts the treble. The measurements stay in
+`~/.config/recurve/measurement.json`, so you can try another target later
+without measuring again.
+
 ## Keys
 
 | Key | Action |
 | --- | --- |
 | `Space` | Bypass on and off |
+| `M` | Measure the room |
 | `I` | Import REW filters |
 | `W` | Take filters from a running REW |
 | `Ctrl+S` | Save the current bands as a preset |

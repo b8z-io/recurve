@@ -35,7 +35,11 @@ using Response = QVector<ResponsePoint>;
 // the bass, widening to a third in the treble.
 Response measuredResponse(const SweepResult &sweep, int rate, const MicCalibration &calibration);
 
-// Several positions, or left and right, as one curve. Averages power.
+// The frequencies every Response is sampled at.
+QVector<double> responseGrid();
+
+// Several positions, or left and right, as one curve. Averages power, of the
+// sweeps and of the noise.
 Response averageResponses(const QVector<Response> &responses);
 
 struct Target {

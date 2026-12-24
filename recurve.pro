@@ -13,6 +13,7 @@ HEADERS += \
     $$PWD/src/dsp.h \
     $$PWD/src/engine.h \
     $$PWD/src/filepicker.h \
+    $$PWD/src/measurer.h \
     $$PWD/src/presets.h \
     $$PWD/src/recorder.h \
     $$PWD/src/rew.h \
@@ -29,6 +30,7 @@ SOURCES += \
     $$PWD/src/dsp.cpp \
     $$PWD/src/engine.cpp \
     $$PWD/src/filepicker.cpp \
+    $$PWD/src/measurer.cpp \
     $$PWD/src/presets.cpp \
     $$PWD/src/recorder.cpp \
     $$PWD/src/rew.cpp \

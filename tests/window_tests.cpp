@@ -9,6 +9,7 @@
 
 #include "backend.h"
 #include "filepicker.h"
+#include "measurer.h"
 #include "rewsession.h"
 #include "theme.h"
 #include "translator.h"
@@ -17,19 +18,22 @@ class WindowTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void opensWithItsRewPanel();
+    void opensWithItsPanels();
+    void keepsACorrectionAsANewPreset();
     void toneSlidersAreBands();
     void toneNeedsAFreeBand();
     void reportsThePeak();
 };
 
-void WindowTests::opensWithItsRewPanel() {
+void WindowTests::opensWithItsPanels() {
     Translator translator;
     Theme theme;
     Backend backend;
     FilePicker picker;
     // Port 1: nothing answers there, whatever REW is doing on this machine.
     RewSession rew(nullptr, 1);
+    Measurer measurer;
+    FilePicker calibrationPicker;
 
     QQmlApplicationEngine engine;
     QStringList warnings;
@@ -42,20 +46,63 @@ void WindowTests::opensWithItsRewPanel() {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("picker", &picker);
     engine.rootContext()->setContextProperty("rew", &rew);
+    engine.rootContext()->setContextProperty("measurer", &measurer);
+    engine.rootContext()->setContextProperty("calibrationPicker", &calibrationPicker);
     engine.load(QUrl("qrc:/Main.qml"));
     QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
 
-    QObject *panel = nullptr;
+    QObject *panel = nullptr, *measure = nullptr;
     for (QObject *object : engine.rootObjects().first()->findChildren<QObject *>()) {
         if (QByteArray(object->metaObject()->className()).startsWith("RewPopup"))
             panel = object;
+        if (QByteArray(object->metaObject()->className()).startsWith("MeasurePopup"))
+            measure = object;
     }
     QVERIFY(panel);
     QMetaObject::invokeMethod(panel, "open");
     QTRY_VERIFY(rew.watching());
     QMetaObject::invokeMethod(panel, "close");
     QTRY_VERIFY(!rew.watching());
+
+    // The measure panel, empty and then with a room in it.
+    QVERIFY(measure);
+    QMetaObject::invokeMethod(measure, "open");
+    QTRY_VERIFY(measure->property("opened").toBool());
+    SweepResult sweep;
+    sweep.ok = true;
+    sweep.impulse.fill(0.0f, 131072);
+    sweep.peakIndex = 4800;
+    sweep.impulse[4800] = 0.1f;
+    sweep.noiseOffset = 52800;
+    measurer.addPosition(sweep, sweep);
+    QObject *use = measure->findChild<QObject *>("useButton");
+    QVERIFY(use);
+    QTRY_VERIFY(use->property("enabled").toBool());
+    QMetaObject::invokeMethod(measure->findChild<QObject *>("harmanButton"), "clicked");
+    QCOMPARE(measurer.target(), QString("harman"));
+    // With no devices there is nothing to play through, and it says so.
+    measurer.setOutput({});
+    QMetaObject::invokeMethod(measure->findChild<QObject *>("measureButton"), "clicked");
+    QVERIFY(!measurer.error().isEmpty());
+    QVERIFY(!measurer.busy());
+    connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
+    QMetaObject::invokeMethod(use, "clicked");
+    QCOMPARE(backend.presetName(), QString("Room Harman"));
+    QTRY_VERIFY(!measure->property("visible").toBool());
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+}
+
+void WindowTests::keepsACorrectionAsANewPreset() {
+    Backend backend;
+    backend.setBypass(true);
+    const QVector<Band> bands{{true, BandType::Peaking, 180, -9, 5}};
+    backend.adoptCorrection("Room Flat", bands, -1.0);
+    QCOMPARE(backend.presetName(), QString("Room Flat"));
+    QVERIFY(!backend.bypass());
+    backend.adoptCorrection("Room Flat", {{true, BandType::Peaking, 90, -4, 5}}, 0.0);
+    QCOMPARE(backend.presetName(), QString("Room Flat 2"));
+    QVERIFY(backend.loadPreset("Room Flat"));
+    QCOMPARE(backend.bandMarks().first().toMap().value("freq").toDouble(), 180.0);
 }
 
 void WindowTests::toneSlidersAreBands() {

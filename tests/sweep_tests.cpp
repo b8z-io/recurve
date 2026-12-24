@@ -1,15 +1,13 @@
-// Measures a room that does not exist. A private PipeWire, with no hardware in
-// it, runs a filter chain as "speaker, room and microphone", so the whole path
-// is exercised without a sound and the right answer is known.
+// Measures a room that does not exist: a filter chain is "speaker, room and
+// microphone", so the whole path runs without a sound and the answer is known.
 #include <QCoreApplication>
-#include <QProcess>
-#include <QTemporaryDir>
 #include <QtTest>
 
 #include <random>
 
 #include "dsp.h"
 #include "recorder.h"
+#include "simulated_pipewire.h"
 #include "sweep.h"
 
 namespace {
@@ -57,7 +55,6 @@ class SweepTests : public QObject {
 
 private slots:
     void initTestCase();
-    void cleanupTestCase();
 
     void recoversAKnownFilter();
     void survivesRoomNoise();
@@ -81,73 +78,12 @@ private:
     Outcome run(const QString &sink, const QString &source, const QVector<float> &sound,
                 SweepRecorder::Channel channel = SweepRecorder::Channel::Both);
 
-    QTemporaryDir m_home;
-    QProcess m_pipewire, m_wireplumber;
+    SimulatedPipewire m_pipewire;
     bool m_simulated = false;
 };
 
 void SweepTests::initTestCase() {
-    const QByteArray runtime = m_home.path().toUtf8();
-    QFile config(m_home.filePath("room.conf"));
-    QVERIFY(config.open(QIODevice::WriteOnly));
-    config.write(R"(
-context.properties = { core.daemon = true core.name = pipewire-0 default.clock.rate = 48000 support.dbus = false }
-context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
-context.modules = [
-    { name = libpipewire-module-protocol-native }
-    { name = libpipewire-module-metadata }
-    { name = libpipewire-module-spa-node-factory }
-    { name = libpipewire-module-client-node }
-    { name = libpipewire-module-access }
-    { name = libpipewire-module-adapter }
-    { name = libpipewire-module-link-factory }
-    { name = libpipewire-module-session-manager }
-)" + room("room", 0.25) + room("loud", 8.0) + R"(
-]
-context.objects = [
-    { factory = metadata args = { metadata.name = default } }
-    { factory = spa-node-factory args = { factory.name = support.node.driver node.name = Dummy-Driver
-        node.group = pipewire.dummy priority.driver = 20000 } }
-]
-)");
-    config.close();
-
-    // For the daemons and for our own client alike: nothing here may reach the
-    // PipeWire that is playing the user's music.
-    qputenv("PIPEWIRE_RUNTIME_DIR", runtime);
-    qputenv("XDG_RUNTIME_DIR", runtime);
-    qunsetenv("PIPEWIRE_REMOTE");
-    for (const char *name : {"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"})
-        qputenv(name, runtime);
-    qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent");
-
-    for (QProcess *process : {&m_pipewire, &m_wireplumber})
-        process->setProcessChannelMode(QProcess::MergedChannels);
-    m_pipewire.start("pipewire", {"-c", config.fileName()});
-    if (!m_pipewire.waitForStarted(2000))
-        return;
-    QTRY_VERIFY(QFileInfo::exists(m_home.filePath("pipewire-0")));
-    m_wireplumber.start("wireplumber", {"-p", "policy"});
-    if (!m_wireplumber.waitForStarted(2000))
-        return;
-    // Up once it has published its default nodes.
-    QTest::qWait(1500);
-    if (m_pipewire.state() != QProcess::Running || m_wireplumber.state() != QProcess::Running) {
-        qWarning().noquote() << m_pipewire.readAll() << m_wireplumber.readAll();
-        return;
-    }
-    m_simulated = true;
-}
-
-void SweepTests::cleanupTestCase() {
-    for (QProcess *process : {&m_wireplumber, &m_pipewire}) {
-        if (process->state() == QProcess::NotRunning)
-            continue;
-        process->terminate();
-        if (!process->waitForFinished(3000))
-            process->kill();
-        process->waitForFinished(1000);
-    }
+    m_simulated = m_pipewire.start(room("room", 0.25) + room("loud", 8.0));
 }
 
 SweepTests::Outcome SweepTests::run(const QString &sink, const QString &source, const QVector<float> &sound,

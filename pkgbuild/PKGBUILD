@@ -1,6 +1,6 @@
 # Maintainer: Recurve
 pkgname=recurve
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="System-wide parametric room correction for PipeWire, fed from REW"
 arch=('aarch64' 'x86_64')

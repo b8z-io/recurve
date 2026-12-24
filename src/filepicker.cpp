@@ -61,7 +61,7 @@ QVariant chooserFilters() {
     qDBusRegisterMetaType<QList<ChooserFilter>>();
 
     return QVariant::fromValue(QList<ChooserFilter>{
-        {FilePicker::tr("REW filter text"), {{0, "*.txt"}, {0, "*.json"}, {0, "*.csv"}}},
+        {FilePicker::tr("Text files"), {{0, "*.txt"}, {0, "*.json"}, {0, "*.csv"}, {0, "*.cal"}}},
         {FilePicker::tr("All files"), {{0, "*"}}},
     });
 }

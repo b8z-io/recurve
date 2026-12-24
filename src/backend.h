@@ -109,6 +109,9 @@ public:
     Q_INVOKABLE bool importText(const QString &text, const QString &name);
     // Filters read from a running REW, already trimmed to what the sink holds.
     void adoptRewFilters(const QString &name, const RewResult &result);
+    // A correction Recurve measured itself: plays it and keeps it as a new
+    // preset, never over one that exists.
+    void adoptCorrection(const QString &name, const QVector<Band> &bands, double preamp);
     Q_INVOKABLE bool loadPreset(const QString &name);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE bool deletePreset(const QString &name);

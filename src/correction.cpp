@@ -158,6 +158,14 @@ MicCalibration parseMicCalibration(const QString &text) {
     return calibration;
 }
 
+QVector<double> responseGrid() {
+    QVector<double> grid;
+    const int count = int(octaves(kLowHz, kHighHz) * kPerOctave);
+    for (int i = 0; i <= count; ++i)
+        grid.append(kLowHz * std::pow(2.0, double(i) / kPerOctave));
+    return grid;
+}
+
 Response measuredResponse(const SweepResult &sweep, int rate, const MicCalibration &calibration) {
     const QVector<double> power = impulsePower(sweep, rate);
     const QVector<double> noise = impulsePower(sweep, rate, sweep.noiseOffset);
@@ -173,9 +181,7 @@ Response measuredResponse(const SweepResult &sweep, int rate, const MicCalibrati
     };
 
     Response response;
-    const int count = int(octaves(kLowHz, kHighHz) * kPerOctave);
-    for (int i = 0; i <= count; ++i) {
-        const double freq = kLowHz * std::pow(2.0, double(i) / kPerOctave);
+    for (double freq : responseGrid()) {
         const double along = std::clamp(octaves(100.0, freq) / octaves(100.0, 10000.0), 0.0, 1.0);
         const double width = 1.0 / 12.0 + along * (1.0 / 3.0 - 1.0 / 12.0);
         const double from = freq * std::pow(2.0, -width / 2), to = freq * std::pow(2.0, width / 2);
@@ -192,15 +198,15 @@ Response averageResponses(const QVector<Response> &responses) {
     Response average = responses.first();
     for (int i = 0; i < average.size(); ++i) {
         double power = 0.0;
-        double clear = average[i].clearDb;
+        double noise = 0.0;
         for (const Response &response : responses) {
             if (response.size() != average.size())
                 return {};
             power += std::pow(10.0, response[i].db / 10.0);
-            clear = std::min(clear, response[i].clearDb);
+            noise += std::pow(10.0, (response[i].db - response[i].clearDb) / 10.0);
         }
         average[i].db = 10.0 * std::log10(power / responses.size());
-        average[i].clearDb = clear;
+        average[i].clearDb = 10.0 * std::log10(power / noise);
     }
     return average;
 }
@@ -294,6 +300,7 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
     const int most = std::min(settings.maxBands, kMaxBands - (settings.trebleDb > 0.0 ? 1 : 0));
     QVector<Band> bands;
     double error = errorOf(goals, bands, rate);
+    QVector<int> tried; // starting points that led nowhere
     while (bands.size() < most) {
         // Start the next band on the widest, tallest thing still wrong.
         QVector<double> miss(goals.size());
@@ -302,6 +309,8 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
         int worst = -1, wide = 1;
         double largest = 0.0;
         for (int i = 0; i < goals.size() && goals[i].freq <= highest; ++i) {
+            if (std::any_of(tried.begin(), tried.end(), [&](int at) { return std::abs(at - i) <= 3; }))
+                continue;
             int from = i, to = i;
             while (from > 0 && miss[from - 1] * miss[i] > 0 && std::abs(miss[from - 1]) > std::abs(miss[i]) / 2)
                 --from;
@@ -329,8 +338,10 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
         next.append(band);
         refine(next, goals, limits, rate, 12);
         const double improved = errorOf(goals, next, rate);
-        if (improved > error * 0.97)
-            break;
+        if (improved > error * 0.97) {
+            tried.append(worst);
+            continue;
+        }
         bands = next;
         error = improved;
     }
@@ -343,6 +354,19 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
         band.q = std::round(band.q * 100.0) / 100.0;
     }
     std::sort(bands.begin(), bands.end(), [](const Band &a, const Band &b) { return a.freq < b.freq; });
+    // The search can leave two bands on the same spot; one does the same.
+    for (int i = 0; i + 1 < bands.size();) {
+        Band &a = bands[i];
+        const Band &b = bands[i + 1];
+        const double gain = a.gain + b.gain;
+        if (a.gain * b.gain > 0 && b.freq / a.freq < 1.02 && std::max(a.q, b.q) / std::min(a.q, b.q) < 1.15
+            && gain <= settings.maxBoostDb && gain >= -settings.maxCutDb) {
+            a.gain = gain;
+            bands.removeAt(i + 1);
+        } else {
+            ++i;
+        }
+    }
     if (settings.trebleDb > 0.0) {
         Band treble;
         treble.enabled = true;

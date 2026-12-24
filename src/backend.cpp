@@ -432,6 +432,17 @@ void Backend::adoptRewFilters(const QString &name, const RewResult &result) {
     emit imported(name, m_message);
 }
 
+void Backend::adoptCorrection(const QString &name, const QVector<Band> &bands, double preamp) {
+    const QStringList taken = m_store.names();
+    QString free = name;
+    for (int i = 2; taken.contains(PresetStore::slug(free)); ++i)
+        free = QStringLiteral("%1 %2").arg(name).arg(i);
+    adoptBands(bands, free, preamp, true);
+    setBypass(false);
+    if (savePreset(free))
+        showMessage(tr("Now playing through %1, saved as a preset.").arg(free));
+}
+
 bool Backend::loadPreset(const QString &name) {
     Preset preset;
     QString error;

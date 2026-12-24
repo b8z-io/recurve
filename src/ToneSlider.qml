@@ -8,6 +8,8 @@ RowLayout {
     property string text
     property string hint
     property double gain: 0
+    property double low: -9
+    property double high: 9
     signal moved(double value)
 
     Layout.fillWidth: true
@@ -22,8 +24,8 @@ RowLayout {
     Slider {
         id: slider
         Layout.fillWidth: true
-        from: -9
-        to: 9
+        from: tone.low
+        to: tone.high
         stepSize: 0.5
         snapMode: Slider.SnapAlways
         onMoved: tone.moved(value)
