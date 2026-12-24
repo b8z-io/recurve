@@ -142,5 +142,8 @@ private:
     QString m_message;
     bool m_isDefaultSink = false;
     int m_revision = 0;
+    // The rate the filter chain is actually running at, reported by the engine
+    // as the graph switches between 44.1, 48, 88.2 and 96 kHz.
+    int m_sampleRate = 48000;
     QTimer m_applyTimer, m_persistTimer, m_defaultTimer, m_reconnectTimer;
 };

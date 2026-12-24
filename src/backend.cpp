@@ -26,9 +26,9 @@ constexpr double kMinQ = 0.10;
 constexpr double kMaxQ = 20.0;
 constexpr double kMinGain = -30.0;
 constexpr double kMaxGain = 24.0;
-// The graph runs at the sink's rate; 48 kHz is Omarchy's default and every
-// correction filter of interest sits far below it, so the drawn curve and the
-// audio agree to well under a tenth of a decibel.
+// The filter chain follows the sink's rate now (see 60-recurve.conf), so the
+// rate in play is whatever the engine last reported in m_sampleRate. This
+// constant is only the fallback for "not connected yet".
 constexpr double kSampleRate = 48000.0;
 
 double clampValue(double value, double low, double high) {
@@ -147,6 +147,13 @@ Backend::Backend(QObject *parent, QString configDirectory)
         scheduleApply();
     });
     connect(m_engine, &PipewireEngine::sinkLost, this, [this] { setEngineState("missing"); });
+    connect(m_engine, &PipewireEngine::rateChanged, this, [this](int rate) {
+        // The drawn curve is computed from the running rate, so a rate switch
+        // is a visible change even when not a single band moved.
+        m_sampleRate = rate;
+        ++m_revision;
+        emit revisionChanged();
+    });
     connect(m_engine, &PipewireEngine::failed, this, [this](const QString &error) {
         setEngineState("offline");
         showMessage(error);
@@ -288,13 +295,13 @@ QVariantList Backend::curve(int points) const {
     for (int i = 0; i < points; ++i) {
         const double t = double(i) / (points - 1);
         const double freq = 20.0 * std::pow(1000.0, t); // 20 Hz .. 20 kHz
-        values.append(responseDb(m_model.bands(), m_preamp, m_bypass, kSampleRate, freq));
+        values.append(responseDb(m_model.bands(), m_preamp, m_bypass, m_sampleRate, freq));
     }
     return values;
 }
 
 double Backend::responseAt(double hz) const {
-    return responseDb(m_model.bands(), m_preamp, m_bypass, kSampleRate, hz);
+    return responseDb(m_model.bands(), m_preamp, m_bypass, m_sampleRate, hz);
 }
 
 // Where the curve has a handle: one entry per enabled, audible band.
@@ -309,7 +316,7 @@ QVariantList Backend::bandMarks() const {
         mark.insert("index", i + 1);
         mark.insert("freq", band.freq);
         mark.insert("gain", band.gain);
-        mark.insert("y", responseDb(bands, m_preamp, m_bypass, kSampleRate, band.freq));
+        mark.insert("y", responseDb(bands, m_preamp, m_bypass, m_sampleRate, band.freq));
         mark.insert("type", bandTypeCode(band.type));
         marks.append(mark);
     }

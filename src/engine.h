@@ -34,6 +34,9 @@ signals:
     void sinkFound(int id);
     void sinkLost();
     void controlsRead(const QVariantMap &values);
+    // The filter chain's running sample rate, emitted when the graph switches
+    // (44.1 kHz for CD material, 88.2/96 for hi-res).
+    void rateChanged(int rate);
     void failed(const QString &message);
 
 private:

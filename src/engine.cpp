@@ -25,6 +25,7 @@ struct PipewireEngine::Private {
     spa_hook nodeHook{};
 
     std::atomic<uint32_t> sinkId{0};
+    uint32_t reportedRate = 0;
     QString sinkName = QStringLiteral("recurve.sink");
 
     bool buildPod(uint8_t *buffer, size_t size,
@@ -157,6 +158,18 @@ void PipewireEngine::Private::readProps(const spa_pod *param) {
     SPA_POD_OBJECT_FOREACH(object, prop) {
         if (prop->key == SPA_PROP_params)
             readParamsPod(&prop->value, &values);
+        else if (prop->key == SPA_PROP_rate) {
+            // The filter chain follows the graph now, so its running rate can
+            // change under us: 44.1 kHz for CD material, 88.2/96 for hi-res.
+            // The biquad coefficients are rate dependent, so whoever draws or
+            // applies the curve needs to hear about it.
+            spa_fraction fraction = {0, 1};
+            if (spa_pod_get_fraction(&prop->value, &fraction) >= 0 && fraction.num > 0
+                && fraction.num != reportedRate) {
+                reportedRate = fraction.num;
+                Q_EMIT q->rateChanged(static_cast<int>(fraction.num));
+            }
+        }
     }
     if (!values.isEmpty())
         Q_EMIT q->controlsRead(values);
