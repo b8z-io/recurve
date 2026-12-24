@@ -41,8 +41,10 @@ SweepResult impulse(float size) {
     return sweep;
 }
 
-double at(const QVariantMap &result, const char *curve, double freq) {
-    return result.value(curve).toList().value(qRound(24 * std::log2(freq / 20.0))).toDouble();
+double at(const QVariantMap &result, const char *curve, double freq, const char *speaker = "left") {
+    const QVariantMap curves = result.value("curves").toMap();
+    const QVariantMap side = curves.value(curves.contains(speaker) ? speaker : "both").toMap();
+    return side.value(curve).toList().value(qRound(24 * std::log2(freq / 20.0))).toDouble();
 }
 
 } // namespace
@@ -90,7 +92,27 @@ void MeasurerTests::measuresBothSpeakersAndCorrects() {
     QCOMPARE(states, QStringList({"waiting", "left", "right", "idle"}));
     QCOMPARE(measurer.positions(), 1);
 
-    const QVariantMap result = measurer.result();
+    // Each speaker by itself: its own peak, and not the other's.
+    QVariantMap result = measurer.result();
+    QVERIFY2(result.value("ok").toBool(), qPrintable(result.value("error").toString()));
+    QVERIFY(std::abs(at(result, "measured", 60, "left") - at(result, "measured", 1000, "left") - 9) < 0.7);
+    QVERIFY(std::abs(at(result, "measured", 60, "right") - at(result, "measured", 1000, "right")) < 0.7);
+    QVERIFY(std::abs(at(result, "measured", 180, "right") - at(result, "measured", 1000, "right") - 12) < 0.7);
+    QVERIFY(result.value("after").toDouble() < 1.0);
+    const auto cut = [](const Correction &correction, double freq) {
+        return responseDb(correction.bands, 0.0, false, 48000, freq);
+    };
+    QVERIFY(cut(measurer.correction(), 60) < -7 && cut(measurer.correction(), 180) > -2);
+    QVERIFY(cut(measurer.rightCorrection(), 180) < -10 && cut(measurer.rightCorrection(), 60) > -2);
+    QSignalSpy separate(&measurer, &Measurer::ready);
+    measurer.apply();
+    QCOMPARE(separate.first().at(0).toString(), QString("Room Flat L/R"));
+    QVERIFY(!separate.first().at(2).value<QVector<Band>>().isEmpty());
+
+    // Both alike.
+    measurer.setSeparate(false);
+    QTRY_VERIFY(measurer.result().value("curves").toMap().contains("both"));
+    result = measurer.result();
     QVERIFY2(result.value("ok").toBool(), qPrintable(result.value("error").toString()));
     // Power average of a flat speaker and one with the peak.
     const auto average = [](double db) { return 10 * std::log10((1 + std::pow(10, db / 10)) / 2); };
@@ -103,6 +125,7 @@ void MeasurerTests::measuresBothSpeakersAndCorrects() {
     measurer.apply();
     QCOMPARE(ready.size(), 1);
     QCOMPARE(ready.first().at(0).toString(), QString("Room Flat"));
+    QVERIFY(ready.first().at(2).value<QVector<Band>>().isEmpty());
 }
 
 void MeasurerTests::stopsAtOnce() {

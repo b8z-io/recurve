@@ -18,6 +18,7 @@ glitches while you drag a value.
 - **16 parametric bands**, each a peak, low shelf or high shelf.
 - **Measures your room**: *Measure…* sweeps each speaker, records a measurement
   microphone and works out the bands. No other software needed.
+- **Left and right apart**: each speaker can have its own 16 bands.
 - **Imports REW directly**: *Export filter settings as text* (and AutoEQ's
   `ParametricEQ.txt`, and `Biquad`-style config lines). Shelf slope `S` is
   converted to Q the way REW means it.
@@ -163,7 +164,8 @@ calibration file.
    hardware and past the current correction. Start with a low sweep level and
    raise it if Recurve says the bass is lost in the room's noise.
 3. Repeat at four more places around your seat.
-4. Choose **Flat** or **Harman** and press **Use this**. It is saved as a new
+4. Choose **Flat** or **Harman**, and whether each speaker gets its own
+   correction or both share one, and press **Use this**. It is saved as a new
    preset; the ones you have are left alone.
 
 **Stop** or `Escape` silences a sweep at once, and an overloading microphone
@@ -191,17 +193,24 @@ without measuring again.
 ## How it works
 
 `/etc/pipewire/pipewire.conf.d/60-recurve.conf` builds one filter-chain sink
-named `recurve.sink`. Every band owns three biquads in series — a low shelf,
+named `recurve.sink`, with a separate chain for each speaker. Every band owns three biquads in series — a low shelf,
 a peak and a high shelf — and only the one matching the band's type carries its
 gain; the other two sit at 0 dB, which is transparent. That is what lets a band
 change type without rebuilding the graph.
 
 The window talks to that node over PipeWire's client API and writes the
-`b0ls:Freq`, `b4pk:Gain`, `b15hs:Q` … control ports in batches. A whole curve
+`b0ls:Freq`, `b4pk:Gain`, `b15hs:Q` … control ports in batches, and `r0ls:Freq`
+… for the right speaker. A whole curve
 change is one parameter update, applied between two audio buffers.
 
 Presets live in `~/.config/recurve/presets/*.json`; the live state is
 `~/.config/recurve/state.json`.
+
+### Upgrading to 0.4
+
+The engine config gained the second chain in 0.4, and PipeWire only reads it as
+it starts. After upgrading, run `systemctl --user restart pipewire` or press
+`E`. Until then the left bands play on both speakers, and the window says so.
 
 ## Limits worth knowing
 

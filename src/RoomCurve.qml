@@ -4,6 +4,8 @@ import QtQuick
 Item {
     id: root
 
+    // "left" or "right", when each has its own correction.
+    property string side: "left"
     readonly property int highest: 15
     readonly property int lowest: -21
 
@@ -18,6 +20,7 @@ Item {
         function onResultChanged() { canvas.requestPaint() }
     }
 
+    onSideChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
 
@@ -58,8 +61,9 @@ Item {
             ctx.fillText(ticks[i] >= 1000 ? ticks[i] / 1000 + "k" : "" + ticks[i], xFor(ticks[i]), h - bottom + 6)
         }
 
-        var result = measurer.result
-        if (!result.measured) {
+        var curves = measurer.result.curves
+        var result = curves ? (curves.both ? curves.both : curves[root.side]) : undefined
+        if (!result) {
             ctx.fillStyle = "#776D66"
             ctx.font = "13px sans-serif"
             ctx.textBaseline = "middle"
@@ -83,7 +87,7 @@ Item {
         }
         var lines = [[result.measured, "#8A7F78", 1.5, qsTr("Now")],
                      [result.wanted, "#D8B77F", 1.2, qsTr("Target")]]
-        if (result.ok)
+        if (measurer.result.ok)
             lines.push([result.corrected, "" + theme.accent, 2.2, qsTr("Corrected (predicted)")])
         var at = left
         for (var k = 0; k < lines.length; k++) {

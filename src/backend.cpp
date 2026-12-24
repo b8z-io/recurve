@@ -143,9 +143,22 @@ Backend::Backend(QObject *parent, QString configDirectory)
     m_engine = new PipewireEngine(this);
     connect(m_engine, &PipewireEngine::sinkFound, this, [this] {
         setEngineState("live");
+        if (m_follow) {
+            Preset state;
+            if (m_store.loadState(&state, &m_bypass))
+                adoptBands(state.bands, state.name, state.preamp, true, state.right);
+        }
         m_engine->requestControls();
         scheduleApply();
     });
+    connect(m_engine, &PipewireEngine::controlsRead, this, [this](const QVariantMap &values) {
+        if (!values.contains("pre:Gain") || m_engineSplit == values.contains("rpre:Gain"))
+            return;
+        m_engineSplit = !m_engineSplit;
+        emit needsRestartChanged();
+    });
+    connect(this, &Backend::revisionChanged, this, &Backend::needsRestartChanged);
+    connect(this, &Backend::engineStateChanged, this, &Backend::needsRestartChanged);
     connect(m_engine, &PipewireEngine::sinkLost, this, [this] { setEngineState("missing"); });
     connect(m_engine, &PipewireEngine::rateChanged, this, [this](int rate) {
         // The drawn curve is computed from the running rate, so a rate switch
@@ -195,7 +208,7 @@ void Backend::bootstrap() {
     bool bypass = false;
     if (m_store.loadState(&state, &bypass)) {
         m_bypass = bypass;
-        adoptBands(state.bands, state.name, state.preamp, true);
+        adoptBands(state.bands, state.name, state.preamp, true, state.right);
         emit bypassChanged();
     } else {
         Preset first;
@@ -227,13 +240,19 @@ QVector<Band> Backend::defaultBands() {
     return bands;
 }
 
-void Backend::adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp) {
-    QVector<Band> padded = bands.mid(0, kBandCount);
-    const auto defaults = defaultBands();
-    while (padded.size() < kBandCount)
-        padded.append(defaults[padded.size()]);
-
-    m_model.setBands(padded);
+void Backend::adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp,
+                         const QVector<Band> &right) {
+    const auto padded = [](const QVector<Band> &bands) {
+        QVector<Band> full = bands.mid(0, kBandCount);
+        const auto defaults = defaultBands();
+        while (full.size() < kBandCount)
+            full.append(defaults[full.size()]);
+        return full;
+    };
+    m_model.setBands(padded(bands));
+    m_split = !right.isEmpty();
+    m_other = m_split ? padded(right) : QVector<Band>();
+    m_side = 0;
     if (hasPreamp)
         m_preamp = clampValue(preamp, kMinGain, kMaxGain);
     m_presetName = name;
@@ -266,10 +285,8 @@ constexpr double kToneRange = 9.0;
 
 double toneHz(BandType type) { return type == BandType::LowShelf ? kBassHz : kTrebleHz; }
 
-} // namespace
-
-int Backend::toneRow(BandType type) const {
-    const auto &bands = m_model.bands();
+// The band a tone slider moves, or -1 when the slider is at rest.
+int toneRow(const QVector<Band> &bands, BandType type) {
     for (int i = 0; i < bands.size(); ++i) {
         const Band &band = bands[i];
         if (band.enabled && band.type == type && std::abs(band.freq - toneHz(type)) < 0.5
@@ -279,34 +296,79 @@ int Backend::toneRow(BandType type) const {
     return -1;
 }
 
+// False when every band is taken.
+bool setToneIn(QVector<Band> &bands, const QVector<Band> &defaults, BandType type, double gain) {
+    int row = toneRow(bands, type);
+    if (Band::qFuzzyZero(gain)) {
+        if (row >= 0)
+            bands[row] = defaults[row];
+        return true;
+    }
+    for (int i = 0; row < 0 && i < bands.size(); ++i) {
+        if (bands[i].flat())
+            row = i;
+    }
+    if (row < 0)
+        return false;
+    bands[row] = {true, type, toneHz(type), gain, kShelfQ};
+    return true;
+}
+
+} // namespace
+
+QString Backend::side() const {
+    if (!m_split)
+        return QStringLiteral("both");
+    return m_side == 0 ? QStringLiteral("left") : QStringLiteral("right");
+}
+
+void Backend::setSide(const QString &side) {
+    if (side == this->side())
+        return;
+    if (side == QLatin1String("both")) {
+        m_split = false;
+        if (m_other != m_model.bands())
+            showMessage(m_side == 0
+                            ? tr("Both speakers now use the left bands. Press Left or Right to split them again.")
+                            : tr("Both speakers now use the right bands. Press Left or Right to split them again."));
+    } else {
+        if (!m_split && m_other.size() != kBandCount)
+            m_other = m_model.bands();
+        m_split = true;
+        const int wanted = side == QLatin1String("right") ? 1 : 0;
+        if (m_side != wanted) {
+            const QVector<Band> shown = m_model.bands();
+            m_model.setBands(m_other);
+            m_other = shown;
+            m_side = wanted;
+        }
+    }
+    ++m_revision;
+    emit revisionChanged();
+    scheduleApply();
+    schedulePersist();
+}
+
 double Backend::tone(BandType type) const {
-    const int row = toneRow(type);
+    const int row = toneRow(m_model.bands(), type);
     return row < 0 ? 0.0 : m_model.bands()[row].gain;
 }
 
 void Backend::setTone(BandType type, double gain) {
     const double value = std::round(clampValue(gain, -kToneRange, kToneRange) * 10.0) / 10.0;
-    QVector<Band> bands = m_model.bands();
-    int row = toneRow(type);
-    if (Band::qFuzzyZero(value)) {
-        if (row < 0)
-            return;
-        bands[row] = defaultBands()[row];
-    } else {
-        for (int i = 0; row < 0 && i < bands.size(); ++i) {
-            if (bands[i].flat())
-                row = i;
-        }
-        if (row < 0) {
-            showMessage(tr("All %1 bands are in use. Turn one off first.").arg(kBandCount));
-            emit revisionChanged(); // put the slider back
-            return;
-        }
-        if (bands[row].enabled && bands[row].type == type && qFuzzyCompare(bands[row].gain, value))
-            return;
-        bands[row] = {true, type, toneHz(type), value, kShelfQ};
+    if (qFuzzyCompare(value + 100.0, tone(type) + 100.0))
+        return;
+    // Tone is taste, not correction, so both speakers get it.
+    QVector<Band> shown = m_model.bands(), other = m_other;
+    if (!setToneIn(shown, defaultBands(), type, value)
+        || (m_split && !setToneIn(other, defaultBands(), type, value))) {
+        showMessage(tr("All %1 bands are in use. Turn one off first.").arg(kBandCount));
+        emit revisionChanged(); // put the slider back
+        return;
     }
-    m_model.setBands(bands);
+    m_model.setBands(shown);
+    if (m_split)
+        m_other = other;
     ++m_revision;
     emit revisionChanged();
     scheduleApply();
@@ -315,12 +377,18 @@ void Backend::setTone(BandType type, double gain) {
 
 double Backend::peakDb() const {
     double peak = -200.0;
-    for (int i = 0; i <= 240; ++i)
-        peak = std::max(peak, responseDb(m_model.bands(), m_preamp, false, m_sampleRate,
-                                         20.0 * std::pow(1000.0, i / 240.0)));
-    for (const Band &band : m_model.bands()) {
-        if (!band.flat())
-            peak = std::max(peak, responseDb(m_model.bands(), m_preamp, false, m_sampleRate, band.freq));
+    for (const QVector<Band> *bands : {&leftBands(), &rightBands()}) {
+        const auto consider = [&](double freq) {
+            peak = std::max(peak, responseDb(*bands, m_preamp, false, m_sampleRate, freq));
+        };
+        for (int i = 0; i <= 240; ++i)
+            consider(20.0 * std::pow(1000.0, i / 240.0));
+        for (const Band &band : *bands) {
+            if (!band.flat())
+                consider(band.freq);
+        }
+        if (!m_split)
+            break;
     }
     return peak;
 }
@@ -364,6 +432,14 @@ QVariantList Backend::curve(int points) const {
         const double freq = 20.0 * std::pow(1000.0, t); // 20 Hz .. 20 kHz
         values.append(responseDb(m_model.bands(), m_preamp, m_bypass, m_sampleRate, freq));
     }
+    return values;
+}
+
+QVariantList Backend::otherCurve(int points) const {
+    QVariantList values;
+    for (int i = 0; m_split && i < points; ++i)
+        values.append(responseDb(m_other, m_preamp, m_bypass, m_sampleRate,
+                                 20.0 * std::pow(1000.0, double(i) / (points - 1))));
     return values;
 }
 
@@ -432,12 +508,13 @@ void Backend::adoptRewFilters(const QString &name, const RewResult &result) {
     emit imported(name, m_message);
 }
 
-void Backend::adoptCorrection(const QString &name, const QVector<Band> &bands, double preamp) {
+void Backend::adoptCorrection(const QString &name, const QVector<Band> &bands,
+                              const QVector<Band> &right, double preamp) {
     const QStringList taken = m_store.names();
     QString free = name;
     for (int i = 2; taken.contains(PresetStore::slug(free)); ++i)
         free = QStringLiteral("%1 %2").arg(name).arg(i);
-    adoptBands(bands, free, preamp, true);
+    adoptBands(bands, free, preamp, true, right);
     setBypass(false);
     if (savePreset(free))
         showMessage(tr("Now playing through %1, saved as a preset.").arg(free));
@@ -450,7 +527,7 @@ bool Backend::loadPreset(const QString &name) {
         showMessage(error);
         return false;
     }
-    adoptBands(preset.bands, preset.name, preset.preamp, true);
+    adoptBands(preset.bands, preset.name, preset.preamp, true, preset.right);
     showMessage(tr("Loaded %1.").arg(preset.name));
     return true;
 }
@@ -487,6 +564,9 @@ bool Backend::deletePreset(const QString &name) {
 }
 
 void Backend::resetFlat() {
+    m_split = false;
+    m_other.clear();
+    m_side = 0;
     m_model.resetAll();
     m_preamp = 0.0;
     m_presetName.clear();
@@ -624,34 +704,34 @@ void Backend::applyNow() {
         return;
 
     QVector<QPair<QString, double>> controls;
-    controls.reserve(kBandCount * 9 + 1);
-    const auto &bands = m_model.bands();
-    for (int i = 0; i < bands.size(); ++i) {
-        const Band &band = bands[i];
-        const double freq = clampValue(band.freq, kMinFreq, kMaxFreq);
-        const double q = clampValue(band.q, kMinQ, kMaxQ);
-        const QString base = QStringLiteral("b%1").arg(i);
+    controls.reserve(2 * (kBandCount * 9 + 1));
+    // An engine from before the speakers were separate has only the left
+    // names, plays them on both sides and ignores the rest.
+    const auto side = [&](const QVector<Band> &bands, const QString &prefix, const QString &preamp) {
+        for (int i = 0; i < bands.size(); ++i) {
+            const Band &band = bands[i];
+            const double freq = clampValue(band.freq, kMinFreq, kMaxFreq);
+            const double q = clampValue(band.q, kMinQ, kMaxQ);
+            const QString base = prefix + QString::number(i);
 
-        // Every band owns a low shelf, a peak and a high shelf node, always in
-        // the chain. A type with zero gain is transparent, so switching type
-        // is just a matter of which one carries the gain.
-        const bool on = band.enabled && !m_bypass;
-        const double lowGain = on && band.type == BandType::LowShelf ? band.gain : 0.0;
-        const double peakGain = on && band.type == BandType::Peaking ? band.gain : 0.0;
-        const double highGain = on && band.type == BandType::HighShelf ? band.gain : 0.0;
-
-        controls.append({base + "ls:Freq", freq});
-        controls.append({base + "ls:Q", q});
-        controls.append({base + "ls:Gain", lowGain});
-        controls.append({base + "pk:Freq", freq});
-        controls.append({base + "pk:Q", q});
-        controls.append({base + "pk:Gain", peakGain});
-        controls.append({base + "hs:Freq", freq});
-        controls.append({base + "hs:Q", q});
-        controls.append({base + "hs:Gain", highGain});
-    }
-    // A high shelf at DC is a pure gain, which is exactly what a preamp is.
-    controls.append({"pre:Gain", m_bypass ? 0.0 : m_preamp});
+            // Every band owns a low shelf, a peak and a high shelf node, always
+            // in the chain. A type with zero gain is transparent, so switching
+            // type is just a matter of which one carries the gain.
+            const bool on = band.enabled && !m_bypass;
+            const auto node = [&](const char *name, BandType type) {
+                controls.append({base + name + ":Freq", freq});
+                controls.append({base + name + ":Q", q});
+                controls.append({base + name + ":Gain", on && band.type == type ? band.gain : 0.0});
+            };
+            node("ls", BandType::LowShelf);
+            node("pk", BandType::Peaking);
+            node("hs", BandType::HighShelf);
+        }
+        // A high shelf at DC is a pure gain, which is exactly what a preamp is.
+        controls.append({preamp + ":Gain", m_bypass ? 0.0 : m_preamp});
+    };
+    side(leftBands(), QStringLiteral("b"), QStringLiteral("pre"));
+    side(rightBands(), QStringLiteral("r"), QStringLiteral("rpre"));
 
     m_engine->pushControls(controls);
 }
@@ -662,14 +742,17 @@ void Backend::schedulePersist() {
 }
 
 void Backend::persistNow() {
-    m_store.saveState(currentPreset(), m_bypass);
+    if (!m_follow)
+        m_store.saveState(currentPreset(), m_bypass);
 }
 
 Preset Backend::currentPreset() const {
     Preset preset;
     preset.name = m_presetName;
     preset.preamp = m_preamp;
-    preset.bands = m_model.bands();
+    preset.bands = leftBands();
+    if (m_split)
+        preset.right = rightBands();
     return preset;
 }
 

@@ -19,6 +19,10 @@ struct Band {
     double gain = 0.0;
     double q = 1.0;
 
+    bool operator==(const Band &o) const {
+        return enabled == o.enabled && type == o.type && freq == o.freq && gain == o.gain && q == o.q;
+    }
+
     bool flat() const { return !enabled || qFuzzyZero(gain); }
 
     static bool qFuzzyZero(double v) { return v > -0.005 && v < 0.005; }

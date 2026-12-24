@@ -193,6 +193,7 @@ Popup {
         }
 
         RoomCurve {
+            side: sides.shown
             Layout.fillWidth: true
             Layout.preferredHeight: 230
         }
@@ -204,17 +205,22 @@ Popup {
             spacing: 10
 
             Label { text: qsTr("Target"); color: popup.faint; font.pixelSize: 12 }
-            Button {
-                objectName: "flatButton"
-                text: qsTr("Flat")
-                highlighted: measurer.target === "flat"
-                onClicked: measurer.target = "flat"
+            Choice {
+                options: [["flat", qsTr("Flat")], ["harman", qsTr("Harman")]]
+                chosen: measurer.target
+                onPicked: (key) => measurer.target = key
             }
-            Button {
-                objectName: "harmanButton"
-                text: qsTr("Harman")
-                highlighted: measurer.target === "harman"
-                onClicked: measurer.target = "harman"
+            // Choosing a speaker here only changes which curve is drawn.
+            Choice {
+                id: sides
+                property string shown: "left"
+                options: [["both", qsTr("Together")], ["left", qsTr("Left")], ["right", qsTr("Right")]]
+                chosen: measurer.separate ? shown : "both"
+                onPicked: (key) => {
+                    measurer.separate = key !== "both"
+                    if (key !== "both")
+                        shown = key
+                }
             }
             ToneSlider {
                 visible: measurer.target === "harman"
@@ -226,7 +232,7 @@ Popup {
                 onMoved: (v) => measurer.bassDb = v
             }
             ToneSlider {
-                text: qsTr("Extra treble")
+                text: qsTr("Treble")
                 hint: qsTr("Added above about 4 kHz. The correction itself never cuts treble.")
                 low: 0
                 high: 6

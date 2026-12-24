@@ -67,6 +67,12 @@ class Backend : public QObject {
     // Highest point of the curve with the preamp, bypassed or not. Above 0 dB
     // loud music can clip.
     Q_PROPERTY(double peakDb READ peakDb NOTIFY revisionChanged)
+    // "both" while the speakers share their bands; otherwise the speaker whose
+    // bands are shown and edited.
+    Q_PROPERTY(QString side READ side WRITE setSide NOTIFY revisionChanged)
+    Q_PROPERTY(bool split READ split NOTIFY revisionChanged)
+    // The running engine is from before the speakers had chains of their own.
+    Q_PROPERTY(bool needsRestart READ needsRestart NOTIFY needsRestartChanged)
     Q_PROPERTY(QString sinkName READ sinkName CONSTANT)
 
 public:
@@ -85,6 +91,14 @@ public:
     void setTreble(double gain) { setTone(BandType::HighShelf, gain); }
     double peakDb() const;
 
+    QString side() const;
+    void setSide(const QString &side);
+    bool split() const { return m_split; }
+    bool needsRestart() const { return m_split && engineLive() && !m_engineSplit; }
+
+    // For the background service: play what the window saved, never save.
+    void followState() { m_follow = true; }
+
     bool bypass() const { return m_bypass; }
     void setBypass(bool bypass);
 
@@ -101,6 +115,8 @@ public:
 
     Q_INVOKABLE void setBand(int row, const QString &field, const QVariant &value);
     Q_INVOKABLE QVariantList curve(int points = 240) const;
+    // The speaker that is not being edited; empty when they share.
+    Q_INVOKABLE QVariantList otherCurve(int points = 240) const;
     Q_INVOKABLE double responseAt(double hz) const;
     Q_INVOKABLE QVariantList bandMarks() const;
     Q_INVOKABLE void note(const QString &message) { showMessage(message); }
@@ -111,7 +127,8 @@ public:
     void adoptRewFilters(const QString &name, const RewResult &result);
     // A correction Recurve measured itself: plays it and keeps it as a new
     // preset, never over one that exists.
-    void adoptCorrection(const QString &name, const QVector<Band> &bands, double preamp);
+    void adoptCorrection(const QString &name, const QVector<Band> &bands, const QVector<Band> &right,
+                         double preamp);
     Q_INVOKABLE bool loadPreset(const QString &name);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE bool deletePreset(const QString &name);
@@ -135,11 +152,13 @@ signals:
     void defaultSinkChanged();
     void revisionChanged();
     void messageChanged();
+    void needsRestartChanged();
     void imported(const QString &name, const QString &warning);
 
 private:
     void bootstrap();
-    int toneRow(BandType type) const; // -1 when the slider is at rest
+    const QVector<Band> &leftBands() const { return m_split && m_side == 1 ? m_other : m_model.bands(); }
+    const QVector<Band> &rightBands() const { return m_split && m_side == 0 ? m_other : m_model.bands(); }
     double tone(BandType type) const;
     void setTone(BandType type, double gain);
     void scheduleApply();
@@ -151,12 +170,20 @@ private:
     void showMessage(const QString &message);
     void reconnect();
     Preset currentPreset() const;
-    void adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp);
+    void adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp,
+                    const QVector<Band> &right = {});
     static QVector<Band> defaultBands();
 
     BandModel m_model;
     PresetStore m_store;
     PipewireEngine *m_engine = nullptr;
+    // m_model is the side being edited. m_other is the other one; after the
+    // sides are joined it stays, so that splitting again brings it back.
+    QVector<Band> m_other;
+    bool m_split = false;
+    int m_side = 0; // 0 left, 1 right
+    bool m_engineSplit = true;
+    bool m_follow = false;
     double m_preamp = 0.0;
     bool m_bypass = false;
     QString m_presetName;

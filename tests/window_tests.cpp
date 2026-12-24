@@ -3,7 +3,9 @@
 // a Backend that could reach the sink would retune it.
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -14,6 +16,17 @@
 #include "theme.h"
 #include "translator.h"
 
+// Items a Repeater makes are only reachable through the visual tree.
+static QQuickItem *find(QQuickItem *in, const QString &name) {
+    if (in->objectName() == name)
+        return in;
+    for (QQuickItem *child : in->childItems()) {
+        if (QQuickItem *found = find(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
 class WindowTests : public QObject {
     Q_OBJECT
 
@@ -22,6 +35,7 @@ private slots:
     void keepsACorrectionAsANewPreset();
     void toneSlidersAreBands();
     void toneNeedsAFreeBand();
+    void speakersCanDiffer();
     void reportsThePeak();
 };
 
@@ -78,7 +92,7 @@ void WindowTests::opensWithItsPanels() {
     QObject *use = measure->findChild<QObject *>("useButton");
     QVERIFY(use);
     QTRY_VERIFY(use->property("enabled").toBool());
-    QMetaObject::invokeMethod(measure->findChild<QObject *>("harmanButton"), "clicked");
+    QMetaObject::invokeMethod(find(qobject_cast<QQuickWindow *>(engine.rootObjects().first())->contentItem(), "choice-harman"), "clicked");
     QCOMPARE(measurer.target(), QString("harman"));
     // With no devices there is nothing to play through, and it says so.
     measurer.setOutput({});
@@ -87,7 +101,8 @@ void WindowTests::opensWithItsPanels() {
     QVERIFY(!measurer.busy());
     connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
     QMetaObject::invokeMethod(use, "clicked");
-    QCOMPARE(backend.presetName(), QString("Room Harman"));
+    QCOMPARE(backend.presetName(), QString("Room Harman L/R"));
+    QCOMPARE(backend.side(), QString("left"));
     QTRY_VERIFY(!measure->property("visible").toBool());
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
 }
@@ -96,10 +111,10 @@ void WindowTests::keepsACorrectionAsANewPreset() {
     Backend backend;
     backend.setBypass(true);
     const QVector<Band> bands{{true, BandType::Peaking, 180, -9, 5}};
-    backend.adoptCorrection("Room Flat", bands, -1.0);
+    backend.adoptCorrection("Room Flat", bands, {}, -1.0);
     QCOMPARE(backend.presetName(), QString("Room Flat"));
     QVERIFY(!backend.bypass());
-    backend.adoptCorrection("Room Flat", {{true, BandType::Peaking, 90, -4, 5}}, 0.0);
+    backend.adoptCorrection("Room Flat", {{true, BandType::Peaking, 90, -4, 5}}, {}, 0.0);
     QCOMPARE(backend.presetName(), QString("Room Flat 2"));
     QVERIFY(backend.loadPreset("Room Flat"));
     QCOMPARE(backend.bandMarks().first().toMap().value("freq").toDouble(), 180.0);
@@ -137,6 +152,54 @@ void WindowTests::toneSlidersAreBands() {
     QCOMPARE(backend.treble(), 0.0);
     QVERIFY(backend.loadPreset("Tone"));
     QCOMPARE(backend.treble(), 4.0);
+}
+
+void WindowTests::speakersCanDiffer() {
+    Backend backend;
+    backend.resetFlat();
+    QCOMPARE(backend.side(), QString("both"));
+    backend.setBand(0, "enabled", true);
+    backend.setBand(0, "freq", 100.0);
+    backend.setBand(0, "gain", -4.0);
+    QVERIFY(backend.otherCurve().isEmpty());
+
+    // Splitting starts both from what they shared.
+    backend.setSide("right");
+    QVERIFY(backend.split());
+    QVERIFY(std::abs(backend.responseAt(100) + 4.0) < 0.1);
+    backend.setBand(0, "gain", -10.0);
+    backend.setSide("left");
+    QVERIFY(std::abs(backend.responseAt(100) + 4.0) < 0.1);
+    QCOMPARE(backend.otherCurve().size(), 240);
+
+    // Tone goes to both; the peak is the higher of the two.
+    backend.setTreble(3.0);
+    backend.setSide("right");
+    QCOMPARE(backend.treble(), 3.0);
+    backend.setBand(1, "enabled", true);
+    backend.setBand(1, "gain", 9.0);
+    backend.setSide("left");
+    QVERIFY(backend.peakDb() > 8.5);
+
+    // Joining keeps the shown side, and splitting again finds the other.
+    backend.setSide("both");
+    QVERIFY(std::abs(backend.responseAt(100) + 4.0) < 0.1);
+    backend.setSide("right");
+    QVERIFY(backend.responseAt(100) < -8.0);
+
+    // Saved and loaded with their difference, whichever side was shown.
+    QVERIFY(backend.savePreset("Two sides"));
+    backend.resetFlat();
+    QCOMPARE(backend.side(), QString("both"));
+    QVERIFY(backend.loadPreset("Two sides"));
+    QCOMPARE(backend.side(), QString("left"));
+    QVERIFY(std::abs(backend.responseAt(100) + 4.0) < 0.1);
+    backend.setSide("right");
+    QVERIFY(backend.responseAt(100) < -8.0);
+
+    // A preset without a right side joins them.
+    QVERIFY(backend.loadPreset("REW Harman 13 Sep"));
+    QCOMPARE(backend.side(), QString("both"));
 }
 
 void WindowTests::toneNeedsAFreeBand() {

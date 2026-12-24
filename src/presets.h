@@ -11,6 +11,8 @@ struct Preset {
     QString name;
     double preamp = 0.0;
     QVector<Band> bands;
+    // The right speaker, when it differs; then bands is the left one alone.
+    QVector<Band> right;
 };
 
 class PresetStore {

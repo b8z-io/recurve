@@ -308,45 +308,70 @@ void Measurer::startOver() {
     save();
 }
 
+void Measurer::setSeparate(bool separate) {
+    if (separate == m_separate)
+        return;
+    m_separate = separate;
+    emit targetChanged();
+    m_workOut.start();
+}
+
 void Measurer::workOut() {
     m_workOut.stop();
     m_correction = {};
+    m_right = {};
     m_result = {};
-    if (!m_positions.isEmpty()) {
-        QVector<Response> all;
-        for (const Position &position : std::as_const(m_positions))
-            all << position.left << position.right;
-        Response room = averageResponses(all);
+    if (m_positions.isEmpty()) {
+        emit resultChanged();
+        return;
+    }
+
+    double before = 0.0, after = 0.0;
+    int count = 0;
+    const auto correct = [&](const QVector<Response> &sweeps, Correction *correction) {
+        Response room = averageResponses(sweeps);
         for (ResponsePoint &point : room)
             point.db -= m_calibration.at(point.freq);
+        *correction = correctRoom(room, m_settings, kRate);
 
-        m_correction = correctRoom(room, m_settings, kRate);
         QVariantList measured, wanted, corrected;
-        double before = 0.0, after = 0.0;
-        int count = 0;
         for (const ResponsePoint &point : std::as_const(room)) {
-            const double now = point.db - m_correction.levelDb;
+            const double now = point.db - correction->levelDb;
             const double goal = targetDb(m_settings.target, point.freq);
-            const double then = now + responseDb(m_correction.bands, 0.0, false, kRate, point.freq);
+            const double then = now + responseDb(correction->bands, 0.0, false, kRate, point.freq);
             measured.append(now);
             wanted.append(goal);
             corrected.append(then);
-            if (point.freq >= std::max(kErrorFromHz, m_correction.lowestHz) && point.freq <= m_settings.highestHz) {
+            if (point.freq >= std::max(kErrorFromHz, correction->lowestHz) && point.freq <= m_settings.highestHz) {
                 before += std::pow(now - goal, 2);
                 after += std::pow(then - goal, 2);
                 ++count;
             }
         }
-        m_result = {{"ok", m_correction.ok},
-                    {"error", m_correction.error},
-                    {"bands", int(m_correction.bands.size())},
-                    {"preamp", m_correction.preamp},
-                    {"before", std::sqrt(before / std::max(count, 1))},
-                    {"after", std::sqrt(after / std::max(count, 1))},
-                    {"measured", measured},
-                    {"wanted", wanted},
-                    {"corrected", corrected}};
+        return QVariantMap{{"measured", measured}, {"wanted", wanted}, {"corrected", corrected}};
+    };
+
+    QVector<Response> left, right;
+    for (const Position &position : std::as_const(m_positions)) {
+        left << position.left;
+        right << position.right;
     }
+    QVariantMap curves;
+    if (m_separate) {
+        curves.insert("left", correct(left, &m_correction));
+        curves.insert("right", correct(right, &m_right));
+    } else {
+        curves.insert("both", correct(left + right, &m_correction));
+    }
+    const bool ok = m_correction.ok && (!m_separate || m_right.ok);
+    m_result = {{"ok", ok},
+                {"error", m_correction.ok ? m_right.error : m_correction.error},
+                {"bands", int(std::max(m_correction.bands.size(), m_right.bands.size()))},
+                // One preamp for both, or the balance would shift.
+                {"preamp", std::min(m_correction.preamp, m_right.preamp)},
+                {"before", std::sqrt(before / std::max(count, 1))},
+                {"after", std::sqrt(after / std::max(count, 1))},
+                {"curves", curves}};
     emit resultChanged();
 }
 
@@ -354,10 +379,12 @@ void Measurer::apply() {
     // A slider may have moved a moment ago.
     if (m_workOut.isActive())
         workOut();
-    if (busy() || !m_correction.ok)
+    if (busy() || !m_result.value("ok").toBool())
         return;
-    emit ready(m_settings.target.shape == Target::Shape::Harman ? tr("Room Harman") : tr("Room Flat"),
-               m_correction.bands, m_correction.preamp);
+    QString name = m_settings.target.shape == Target::Shape::Harman ? tr("Room Harman") : tr("Room Flat");
+    if (m_separate)
+        name = tr("%1 L/R", "each speaker corrected by itself").arg(name);
+    emit ready(name, m_correction.bands, m_right.bands, m_result.value("preamp").toDouble());
 }
 
 void Measurer::load() {
@@ -372,6 +399,7 @@ void Measurer::load() {
                                                                              : Target::Shape::Flat;
     m_settings.target.bassDb = std::clamp(object.value("bass").toDouble(6.6), 0.0, 10.0);
     m_settings.trebleDb = std::clamp(object.value("treble").toDouble(0.0), 0.0, m_settings.maxBoostDb);
+    m_separate = object.value("separate").toBool(true);
     // Kept as text, so a calibration file that is moved still applies.
     m_calibrationPath = object.value("calibration").toString();
     m_calibration = parseMicCalibration(object.value("calibrationText").toString());
@@ -398,6 +426,7 @@ void Measurer::save() const {
                              {"target", target()},
                              {"bass", m_settings.target.bassDb},
                              {"treble", m_settings.trebleDb},
+                             {"separate", m_separate},
                              {"calibration", m_calibrationPath},
                              {"calibrationText", calibration},
                              {"positions", positions}};

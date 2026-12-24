@@ -10,6 +10,29 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+namespace {
+
+void insertBands(QJsonObject *object, const Preset &preset) {
+    const auto toArray = [](const QVector<Band> &bands) {
+        QJsonArray array;
+        for (const Band &band : bands)
+            array.append(bandToJson(band));
+        return array;
+    };
+    object->insert("bands", toArray(preset.bands));
+    if (!preset.right.isEmpty())
+        object->insert("right", toArray(preset.right));
+}
+
+QVector<Band> readBands(const QJsonValue &value) {
+    QVector<Band> bands;
+    for (const auto &item : value.toArray())
+        bands.append(bandFromJson(item.toObject()));
+    return bands;
+}
+
+} // namespace
+
 PresetStore::PresetStore(QString directory)
     : m_directory(directory.isEmpty()
                       ? QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/presets"
@@ -39,14 +62,11 @@ bool PresetStore::save(const Preset &preset, QString *error) const {
         return false;
     }
 
-    QJsonArray bands;
-    for (const auto &band : preset.bands)
-        bands.append(bandToJson(band));
 
     QJsonObject object;
     object.insert("name", preset.name);
     object.insert("preamp", preset.preamp);
-    object.insert("bands", bands);
+    insertBands(&object, preset);
 
     QSaveFile file(m_directory + "/" + slug(preset.name) + ".json");
     if (!file.open(QIODevice::WriteOnly)) {
@@ -79,9 +99,8 @@ bool PresetStore::load(const QString &name, Preset *preset, QString *error) cons
     const auto object = document.object();
     preset->name = object.value("name").toString(name);
     preset->preamp = object.value("preamp").toDouble(0.0);
-    preset->bands.clear();
-    for (const auto &value : object.value("bands").toArray())
-        preset->bands.append(bandFromJson(value.toObject()));
+    preset->bands = readBands(object.value("bands"));
+    preset->right = readBands(object.value("right"));
     return true;
 }
 
@@ -99,14 +118,11 @@ bool PresetStore::saveState(const Preset &preset, bool bypass) const {
     if (!QDir().mkpath(QFileInfo(m_statePath).absolutePath()))
         return false;
 
-    QJsonArray bands;
-    for (const auto &band : preset.bands)
-        bands.append(bandToJson(band));
     QJsonObject object;
     object.insert("name", preset.name);
     object.insert("preamp", preset.preamp);
     object.insert("bypass", bypass);
-    object.insert("bands", bands);
+    insertBands(&object, preset);
 
     QSaveFile file(m_statePath);
     if (!file.open(QIODevice::WriteOnly))
@@ -127,8 +143,7 @@ bool PresetStore::loadState(Preset *preset, bool *bypass) const {
     preset->preamp = object.value("preamp").toDouble(0.0);
     if (bypass)
         *bypass = object.value("bypass").toBool(false);
-    preset->bands.clear();
-    for (const auto &value : object.value("bands").toArray())
-        preset->bands.append(bandFromJson(value.toObject()));
+    preset->bands = readBands(object.value("bands"));
+    preset->right = readBands(object.value("right"));
     return !preset->bands.isEmpty();
 }

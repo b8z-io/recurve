@@ -194,7 +194,7 @@ ApplicationWindow {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 30
+            Layout.preferredHeight: 36
             color: "#171414"
 
             RowLayout {
@@ -240,6 +240,18 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                 }
                 Item { Layout.fillWidth: true }
+                Label {
+                    visible: backend.needsRestart
+                    text: qsTr("Press E to restart the audio engine for this")
+                    color: "#D8B77F"
+                    font.pixelSize: 11
+                }
+                Choice {
+                    objectName: "sideChoice"
+                    options: [["both", qsTr("Both speakers")], ["left", qsTr("Left")], ["right", qsTr("Right")]]
+                    chosen: backend.side
+                    onPicked: (key) => backend.side = key
+                }
             }
         }
 
@@ -385,7 +397,7 @@ ApplicationWindow {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 84
+        anchors.bottomMargin: 132
         width: Math.min(parent.width - 48, toastText.implicitWidth + 36)
         height: 38
         radius: Math.min(4, theme.radius)

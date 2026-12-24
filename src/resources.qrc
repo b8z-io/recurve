@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file>Main.qml</file>
         <file>BandRow.qml</file>
+        <file>Choice.qml</file>
         <file>Curve.qml</file>
         <file>MeasurePopup.qml</file>
         <file>NumberField.qml</file>

@@ -34,6 +34,8 @@ class Measurer : public QObject {
     Q_PROPERTY(QString target READ target WRITE setTarget NOTIFY targetChanged) // "flat", "harman"
     Q_PROPERTY(double bassDb READ bassDb WRITE setBassDb NOTIFY targetChanged)
     Q_PROPERTY(double trebleDb READ trebleDb WRITE setTrebleDb NOTIFY targetChanged)
+    // Correct each speaker by itself, or both alike.
+    Q_PROPERTY(bool separate READ separate WRITE setSeparate NOTIFY targetChanged)
     Q_PROPERTY(QVariantMap result READ result NOTIFY resultChanged)
 
 public:
@@ -66,11 +68,15 @@ public:
     void setBassDb(double gain);
     double trebleDb() const { return m_settings.trebleDb; }
     void setTrebleDb(double gain);
+    bool separate() const { return m_separate; }
+    void setSeparate(bool separate);
 
-    // ok, error, bands, preamp, before and after (mean error in dB), and the
-    // curves measured, wanted and corrected, evenly spaced from 20 Hz to 20 kHz.
+    // ok, error, bands, preamp, before and after (mean error in dB), and curves:
+    // one map for both speakers, or a left and a right one, each with measured,
+    // wanted and corrected, evenly spaced from 20 Hz to 20 kHz.
     QVariantMap result() const { return m_result; }
     const Correction &correction() const { return m_correction; }
+    const Correction &rightCorrection() const { return m_right; }
 
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void loadCalibration(const QUrl &url);
@@ -99,7 +105,8 @@ signals:
     void progressChanged();
     void targetChanged();
     void resultChanged();
-    void ready(const QString &name, const QVector<Band> &bands, double preamp);
+    void ready(const QString &name, const QVector<Band> &bands, const QVector<Band> &right,
+               double preamp);
 
 private:
     // Without the microphone's calibration, so that can still change.
@@ -131,6 +138,8 @@ private:
 
     QVector<Position> m_positions;
     CorrectionSettings m_settings;
-    Correction m_correction;
+    bool m_separate = true;
+    Correction m_correction; // the left speaker, or both
+    Correction m_right;      // only when separate
     QVariantMap m_result;
 };

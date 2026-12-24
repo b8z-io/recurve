@@ -1,0 +1,184 @@
+// The shipped engine config in a private PipeWire, driven by the real Backend:
+// sweeps go in at the sink, and what each speaker would play is measured.
+#include <QtTest>
+
+#include <cmath>
+#include <memory>
+
+#include "backend.h"
+#include "dsp.h"
+#include "recorder.h"
+#include "simulated_pipewire.h"
+#include "sweep.h"
+
+namespace {
+
+Band peak(double freq, double gain, double q) { return {true, BandType::Peaking, freq, gain, q}; }
+
+const QVector<Band> kLeft{peak(60, -9, 4), {true, BandType::HighShelf, 4000, 3, kShelfQ}};
+const QVector<Band> kRight{peak(180, -12, 4), peak(1000, 2, 1), {true, BandType::LowShelf, 105, -4, kShelfQ}};
+constexpr double kPreamp = -3.5;
+
+// The module from the config file, with its output turned into a microphone.
+QByteArray shipped() {
+    QFile file(":/engine/60-recurve.conf");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QByteArray text = file.readAll();
+    text = text.mid(text.indexOf("context.modules = [") + 19);
+    return text.left(text.lastIndexOf(']'));
+}
+
+// Both speakers into one microphone, as in a room.
+QByteArray listening() {
+    QByteArray text = shipped();
+    text.replace("links = [", R"(links = [ { output = "b15hs:Out" input = "mix:In 1" }
+                                          { output = "r15hs:Out" input = "mix:In 2" })");
+    text.replace("nodes = [", "nodes = [ { type = builtin name = mix label = mixer }");
+    text.replace(R"(outputs = [ "b15hs:Out" "r15hs:Out" ])", R"(outputs = [ "mix:Out" ])");
+    text.replace(R"(node.name = "recurve.out")", R"(node.name = "recurve.out" media.class = Audio/Source
+                                                    audio.channels = 1 audio.position = [ MONO ])");
+    return text;
+}
+
+// Version 0.3 and before: one chain, run once per channel.
+QByteArray old() {
+    QByteArray text;
+    for (const QByteArray &line : shipped().split('\n')) {
+        if (!line.contains("name = r") && !line.contains("\"r") && !line.contains("puts = ["))
+            text += line + '\n';
+        else if (line.contains("node.name"))
+            text += line + '\n';
+    }
+    text.replace(R"(node.name = "recurve.out")", R"(node.name = "recurve.out" media.class = Audio/Source)");
+    return text;
+}
+
+} // namespace
+
+class EngineTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void cleanup() { m_pipewire.reset(); }
+
+    void eachSpeakerGetsItsOwnCurve();
+    void sharedBandsReachBothSpeakers();
+    void anOldEngineStillPlaysAndAsksForARestart();
+    void theServicePlaysWhatTheWindowSaved();
+
+private:
+    bool start(const QByteArray &modules) {
+        m_pipewire = std::make_unique<SimulatedPipewire>();
+        return m_pipewire->start(modules);
+    }
+    // Largest difference from the bands, in dB; 999 when nothing was recorded.
+    double difference(SweepRecorder::Channel channel, const QVector<Band> &bands, double preamp);
+
+    std::unique_ptr<SimulatedPipewire> m_pipewire;
+};
+
+double EngineTests::difference(SweepRecorder::Channel channel, const QVector<Band> &bands, double preamp) {
+    SweepSpec spec;
+    spec.seconds = 1.5;
+    SweepRecorder recorder;
+    SweepResult result;
+    bool done = false;
+    connect(&recorder, &SweepRecorder::finished, this, [&](const QVector<float> &recording, int lead) {
+        result = analyseSweep(recording, lead, spec);
+        done = true;
+    });
+    connect(&recorder, &SweepRecorder::failed, this, [&](const QString &error) {
+        result.error = error;
+        done = true;
+    });
+    recorder.start({"recurve.sink", "recurve.out", channel, 48000, makeSweep(spec)});
+    if (!QTest::qWaitFor([&] { return done; }, 15000) || !result.ok) {
+        qWarning().noquote() << "no measurement:" << result.error;
+        return 999;
+    }
+    double worst = 0;
+    for (double freq = 25; freq < 18000; freq *= 1.1)
+        worst = std::max(worst, std::abs(impulseMagnitudeDb(result.impulse, 48000, freq)
+                                         - responseDb(bands, preamp, false, 48000, freq)));
+    return worst;
+}
+
+void EngineTests::eachSpeakerGetsItsOwnCurve() {
+    if (!start(listening()))
+        QSKIP("Needs pipewire and wireplumber");
+    Backend backend;
+    QTRY_VERIFY_WITH_TIMEOUT(backend.engineLive(), 5000);
+    backend.adoptCorrection("Split", kLeft, kRight, kPreamp);
+    QTest::qWait(300);
+    QVERIFY(!backend.needsRestart());
+    const double left = difference(SweepRecorder::Channel::Left, kLeft, kPreamp);
+    const double right = difference(SweepRecorder::Channel::Right, kRight, kPreamp);
+    qInfo("left within %.3f dB, right within %.3f dB", left, right);
+    QVERIFY(left < 0.2);
+    QVERIFY(right < 0.2);
+    // The measurement can tell them apart.
+    QVERIFY(difference(SweepRecorder::Channel::Right, kLeft, kPreamp) > 3);
+
+    backend.setBypass(true);
+    QTest::qWait(300);
+    QVERIFY(difference(SweepRecorder::Channel::Right, {}, 0) < 0.1);
+}
+
+void EngineTests::sharedBandsReachBothSpeakers() {
+    if (!start(listening()))
+        QSKIP("Needs pipewire and wireplumber");
+    Backend backend;
+    QTRY_VERIFY_WITH_TIMEOUT(backend.engineLive(), 5000);
+    backend.adoptCorrection("Shared", kLeft, {}, kPreamp);
+    QTest::qWait(300);
+    QVERIFY(difference(SweepRecorder::Channel::Left, kLeft, kPreamp) < 0.2);
+    QVERIFY(difference(SweepRecorder::Channel::Right, kLeft, kPreamp) < 0.2);
+}
+
+void EngineTests::anOldEngineStillPlaysAndAsksForARestart() {
+    if (!start(old()))
+        QSKIP("Needs pipewire and wireplumber");
+    Backend backend;
+    QTRY_VERIFY_WITH_TIMEOUT(backend.engineLive(), 5000);
+    backend.adoptCorrection("Shared", kLeft, {}, kPreamp);
+    QTest::qWait(300);
+    QVERIFY(!backend.needsRestart());
+    QVERIFY(difference(SweepRecorder::Channel::Left, kLeft, kPreamp) < 0.2);
+    backend.adoptCorrection("Split", kLeft, kRight, kPreamp);
+    QTRY_VERIFY(backend.needsRestart());
+}
+
+void EngineTests::theServicePlaysWhatTheWindowSaved() {
+    if (!start(listening()))
+        QSKIP("Needs pipewire and wireplumber");
+    {
+        Backend window;
+        window.adoptCorrection("Split", kLeft, kRight, kPreamp);
+    } // saves as it closes
+    {
+        Backend service;
+        service.followState();
+        QTRY_VERIFY_WITH_TIMEOUT(service.engineLive(), 5000);
+        QTest::qWait(300);
+        QVERIFY(difference(SweepRecorder::Channel::Right, kRight, kPreamp) < 0.2);
+        // It must never write its own idea of the state back.
+        service.setPreamp(-20);
+    }
+    Backend again;
+    QCOMPARE(again.preamp(), kPreamp);
+    QCOMPARE(again.side(), QString("left"));
+}
+
+int main(int argc, char *argv[]) {
+    // Until a private PipeWire is up, there is none to find.
+    qputenv("PIPEWIRE_REMOTE", "none");
+    qputenv("PIPEWIRE_RUNTIME_DIR", "/nonexistent");
+    qputenv("PULSE_SERVER", "none");
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("recurve");
+    EngineTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
+
+#include "engine_tests.moc"

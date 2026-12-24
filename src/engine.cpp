@@ -62,31 +62,6 @@ void readParamsPod(const spa_pod *value, QVariantMap *out) {
     }
 }
 
-void onRegistryGlobal(void *data, uint32_t id, uint32_t permissions, const char *type,
-                      uint32_t version, const spa_dict *props) {
-    (void)permissions;
-    (void)version;
-    auto *d = static_cast<PipewireEngine::Private *>(data);
-    if (d->node || std::strcmp(type, PW_TYPE_INTERFACE_Node) != 0)
-        return;
-    const char *name = props ? spa_dict_lookup(props, PW_KEY_NODE_NAME) : nullptr;
-    if (!name || d->sinkName != QString::fromUtf8(name))
-        return;
-
-    d->node = static_cast<pw_node *>(pw_registry_bind(d->registry, id, PW_TYPE_INTERFACE_Node,
-                                                      PW_VERSION_NODE, 0));
-    if (!d->node)
-        return;
-    d->sinkId.store(id);
-    Q_EMIT d->q->sinkFound(static_cast<int>(id));
-}
-
-void onRegistryGlobalRemove(void *data, uint32_t id) {
-    auto *d = static_cast<PipewireEngine::Private *>(data);
-    if (d->sinkId.load() == id)
-        d->dropNode();
-}
-
 void onNodeParam(void *data, int seq, uint32_t id, uint32_t index, uint32_t next,
                  const spa_pod *param) {
     (void)seq;
@@ -102,6 +77,32 @@ const pw_node_events nodeEvents = {
     PW_VERSION_NODE_EVENTS,
     .param = onNodeParam,
 };
+
+void onRegistryGlobal(void *data, uint32_t id, uint32_t permissions, const char *type,
+                      uint32_t version, const spa_dict *props) {
+    (void)permissions;
+    (void)version;
+    auto *d = static_cast<PipewireEngine::Private *>(data);
+    if (d->node || std::strcmp(type, PW_TYPE_INTERFACE_Node) != 0)
+        return;
+    const char *name = props ? spa_dict_lookup(props, PW_KEY_NODE_NAME) : nullptr;
+    if (!name || d->sinkName != QString::fromUtf8(name))
+        return;
+
+    d->node = static_cast<pw_node *>(pw_registry_bind(d->registry, id, PW_TYPE_INTERFACE_Node,
+                                                      PW_VERSION_NODE, 0));
+    if (!d->node)
+        return;
+    pw_node_add_listener(d->node, &d->nodeHook, &nodeEvents, d);
+    d->sinkId.store(id);
+    Q_EMIT d->q->sinkFound(static_cast<int>(id));
+}
+
+void onRegistryGlobalRemove(void *data, uint32_t id) {
+    auto *d = static_cast<PipewireEngine::Private *>(data);
+    if (d->sinkId.load() == id)
+        d->dropNode();
+}
 
 void onCoreError(void *data, uint32_t id, int seq, int res, const char *message) {
     (void)id;
@@ -254,7 +255,7 @@ void PipewireEngine::requestControls() {
     if (!d->loop || !d->node)
         return;
     pw_thread_loop_lock(d->loop);
-    pw_node_enum_params(d->node, 0, SPA_PARAM_Props, 0, 1, nullptr);
+    pw_node_enum_params(d->node, 0, SPA_PARAM_Props, 0, UINT32_MAX, nullptr);
     pw_thread_loop_unlock(d->loop);
 }
 

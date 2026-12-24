@@ -3,7 +3,7 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-SUITES="correction_tests measurer_tests recurve_tests rew_tests sweep_tests window_tests"
+SUITES="correction_tests engine_tests measurer_tests recurve_tests rew_tests sweep_tests window_tests"
 
 for suite in $SUITES; do
     mkdir -p "$ROOT/build/suites/$suite"
@@ -12,19 +12,35 @@ for suite in $SUITES; do
     make -j"$(nproc)"
 done
 
+# The engine suite starts a PipeWire per test; its tests run side by side too.
+RUNS=""
 for suite in $SUITES; do
+    if [ "$suite" = engine_tests ]; then
+        for name in $(QT_QPA_PLATFORM=offscreen "$ROOT/build/suites/$suite/$suite" -functions 2>/dev/null | tr -d '()'); do
+            RUNS="$RUNS $suite:$name"
+        done
+    else
+        RUNS="$RUNS $suite:"
+    fi
+done
+case "$RUNS" in *" engine_tests:"*) ;; *) echo "engine_tests lists no tests" >&2; exit 1 ;; esac
+
+for run in $RUNS; do
+    suite="${run%%:*}" name="${run#*:}"
     cd "$ROOT/build/suites/$suite"
     (
         status=0
-        QT_QPA_PLATFORM=offscreen "./$suite" > output.log 2>&1 || status=$?
-        echo "$status" > status
+        # shellcheck disable=SC2086 # no name means every test
+        QT_QPA_PLATFORM=offscreen "./$suite" $name > "output$name.log" 2>&1 || status=$?
+        echo "$status" > "status$name"
     ) &
 done
 wait
 
 failed=0
-for suite in $SUITES; do
-    cat "$ROOT/build/suites/$suite/output.log"
-    [ "$(cat "$ROOT/build/suites/$suite/status")" = 0 ] || failed=1
+for run in $RUNS; do
+    suite="${run%%:*}" name="${run#*:}"
+    cat "$ROOT/build/suites/$suite/output$name.log"
+    [ "$(cat "$ROOT/build/suites/$suite/status$name")" = 0 ] || failed=1
 done
 exit "$failed"

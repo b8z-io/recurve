@@ -28,7 +28,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("recurve");
-    app.setApplicationVersion("0.3.0");
+    app.setApplicationVersion("0.4.0");
 
     // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -47,6 +47,7 @@ int main(int argc, char *argv[]) {
     FilePicker picker;
 
     if (applyOnly) {
+        backend.followState();
         // A one-shot still needs a moment for the sink to appear after a cold
         // boot; the watched service simply lives on and retries by itself.
         if (!watch)

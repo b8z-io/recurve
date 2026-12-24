@@ -105,6 +105,22 @@ Item {
             ctx.stroke()
         }
 
+        // The other speaker, faintly, when the two differ.
+        var others = backend.otherCurve(280)
+        if (others.length > 1) {
+            ctx.beginPath()
+            for (var o = 0; o < others.length; o++) {
+                var ox = left + (o / (others.length - 1)) * plotW
+                if (o === 0)
+                    ctx.moveTo(ox, yFor(others[o]))
+                else
+                    ctx.lineTo(ox, yFor(others[o]))
+            }
+            ctx.strokeStyle = "#8A7F78"
+            ctx.lineWidth = 1.2
+            ctx.stroke()
+        }
+
         // A handle per audible band, at the band's own frequency.
         var marks = backend.bandMarks()
         for (var m = 0; m < marks.length; m++) {
