@@ -54,6 +54,29 @@ class SweepTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void noticesMissingSound() {
+        SweepSpec spec;
+        const int lead = spec.rate / 2;
+        const QVector<float> sweep = makeSweep(spec);
+        // Direct sound, a strong reflection and a little steady noise.
+        QVector<float> recording(lead + sweep.size() + 2 * spec.rate, 0.0f);
+        for (int i = 0; i < sweep.size(); ++i) {
+            recording[lead + 300 + i] += sweep[i];
+            recording[lead + 480 + i] += -0.7f * sweep[i];
+        }
+        for (int i = 0; i < recording.size(); ++i)
+            recording[i] += 1e-4f * float((i * 7919) % 2003 - 1001) / 1001.0f;
+        QVERIFY2(analyseSweep(recording, lead, spec).ok, qPrintable(analyseSweep(recording, lead, spec).error));
+
+        for (const double when : {0.6, 0.75, 0.85}) {
+            QVector<float> broken = recording;
+            broken.remove(lead + int(when * sweep.size()), 600); // 12.5 ms
+            broken.resize(recording.size());
+            const SweepResult result = analyseSweep(broken, lead, spec);
+            QVERIFY(!result.ok);
+            QVERIFY2(result.error.contains("missing"), qPrintable(result.error));
+        }
+    }
     void initTestCase();
 
     void recoversAKnownFilter();

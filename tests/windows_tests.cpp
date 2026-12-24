@@ -207,22 +207,35 @@ void WindowsTests::sweepsThroughWasapi() {
     }
     SweepSpec spec;
     spec.seconds = 2.0;
-    SweepRecorder recorder;
-    QSignalSpy finished(&recorder, &SweepRecorder::finished), failed(&recorder, &SweepRecorder::failed);
-    recorder.start({output, input, SweepRecorder::Channel(channel), spec.rate, makeSweep(spec)});
-    QTRY_VERIFY_WITH_TIMEOUT(finished.size() + failed.size() == 1, 20000);
-    QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(0).toString()));
-    const auto recording = finished[0][0].value<QVector<float>>();
-    float loudest = 0;
-    for (const float value : recording)
-        loudest = std::max(loudest, std::abs(value));
-    qInfo("loudest %.1f dBFS", 20 * std::log10(std::max(loudest, 1e-9f)));
-    if (channel == int(SweepRecorder::Channel::Right)) {
-        QVERIFY(loudest < 0.001f);
-        return;
+    // This machine is shared and the cable is software, so a stretch may get
+    // lost. Then Recurve has to say so; it must never pass for a good sweep.
+    SweepResult result;
+    for (int attempt = 0; attempt < 5 && !result.ok; ++attempt) {
+        SweepRecorder recorder;
+        QSignalSpy finished(&recorder, &SweepRecorder::finished), failed(&recorder, &SweepRecorder::failed);
+        recorder.start({output, input, SweepRecorder::Channel(channel), spec.rate, makeSweep(spec)});
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() + failed.size() == 1, 20000);
+        if (!failed.isEmpty()) {
+            const QString why = failed[0][0].toString();
+            qInfo().noquote() << "refused:" << why;
+            QVERIFY2(why.contains("broke up"), qPrintable(why));
+            continue;
+        }
+        const auto recording = finished[0][0].value<QVector<float>>();
+        if (channel == int(SweepRecorder::Channel::Right)) {
+            float loudest = 0;
+            for (const float value : recording)
+                loudest = std::max(loudest, std::abs(value));
+            QVERIFY(loudest < 0.001f);
+            return;
+        }
+        result = analyseSweep(recording, finished[0][1].toInt(), spec);
+        if (!result.ok) {
+            qInfo().noquote() << "refused:" << result.error;
+            QVERIFY2(result.error.contains("missing"), qPrintable(result.error));
+        }
     }
-    const SweepResult result = analyseSweep(recording, finished[0][1].toInt(), spec);
-    QVERIFY2(result.ok, qPrintable(result.error));
+    QVERIFY(result.ok);
     const double level = impulseMagnitudeDb(result.impulse, spec.rate, 1000);
     double worst = 0;
     for (double freq = 25; freq < 18000; freq *= 1.1)
