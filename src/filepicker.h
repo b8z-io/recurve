@@ -3,6 +3,10 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QVariant>
+
+// The chooser's "filters" option, in the exact D-Bus type the portal demands.
+QVariant chooserFilters();
 
 class FilePicker : public QObject {
     Q_OBJECT

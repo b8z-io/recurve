@@ -1,12 +1,70 @@
 #include "filepicker.h"
 
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QDBusPendingCall>
 #include <QDBusPendingReply>
 #include <QVariantMap>
+
+// The portal wants a(sa(us)): each filter is a name and its rules, and each
+// rule is a kind (0 for a glob) and a pattern. Plain variants go out as "av",
+// which it refuses.
+struct FilterRule {
+    uint kind = 0;
+    QString pattern;
+};
+
+struct ChooserFilter {
+    QString name;
+    QList<FilterRule> rules;
+};
+
+Q_DECLARE_METATYPE(FilterRule)
+Q_DECLARE_METATYPE(ChooserFilter)
+
+QDBusArgument &operator<<(QDBusArgument &out, const FilterRule &rule) {
+    out.beginStructure();
+    out << rule.kind << rule.pattern;
+    out.endStructure();
+    return out;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &in, FilterRule &rule) {
+    in.beginStructure();
+    in >> rule.kind >> rule.pattern;
+    in.endStructure();
+    return in;
+}
+
+QDBusArgument &operator<<(QDBusArgument &out, const ChooserFilter &filter) {
+    out.beginStructure();
+    out << filter.name << filter.rules;
+    out.endStructure();
+    return out;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &in, ChooserFilter &filter) {
+    in.beginStructure();
+    in >> filter.name >> filter.rules;
+    in.endStructure();
+    return in;
+}
+
+QVariant chooserFilters() {
+    qDBusRegisterMetaType<FilterRule>();
+    qDBusRegisterMetaType<QList<FilterRule>>();
+    qDBusRegisterMetaType<ChooserFilter>();
+    qDBusRegisterMetaType<QList<ChooserFilter>>();
+
+    return QVariant::fromValue(QList<ChooserFilter>{
+        {FilePicker::tr("REW filter text"), {{0, "*.txt"}, {0, "*.json"}, {0, "*.csv"}}},
+        {FilePicker::tr("All files"), {{0, "*"}}},
+    });
+}
 
 FilePicker::FilePicker(QObject *parent) : QObject(parent) {}
 
@@ -27,10 +85,7 @@ void FilePicker::open(const QString &title) {
 
     QVariantMap options;
     options.insert("multiple", false);
-    options.insert("filters", QVariantList{
-        QVariantMap{{"name", tr("REW filter text")}, {"patterns", QStringList{"*.txt", "*.json", "*.csv"}}},
-        QVariantMap{{"name", tr("All files")}, {"patterns", QStringList{"*"}}},
-    });
+    options.insert("filters", chooserFilters());
 
     const QDBusMessage reply = portal.call(QStringLiteral("OpenFile"), QString(),
                                            title.isEmpty() ? tr("Import REW filters") : title, options);

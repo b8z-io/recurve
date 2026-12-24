@@ -1,7 +1,9 @@
+#include <QDBusMetaType>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "dsp.h"
+#include "filepicker.h"
 #include "presets.h"
 #include "rew.h"
 
@@ -19,6 +21,7 @@ private slots:
     void parsesChainStyle();
     void explainsAnEmptyFile();
     void presetRoundTrip();
+    void chooserFiltersHaveThePortalsType();
 };
 
 void RecurveTests::peakingHitsItsGainAtTheCentre() {
@@ -172,6 +175,11 @@ void RecurveTests::presetRoundTrip() {
     Preset state;
     QVERIFY(store.loadState(&state));
     QCOMPARE(state.bands.size(), 2);
+}
+
+void RecurveTests::chooserFiltersHaveThePortalsType() {
+    const QVariant filters = chooserFilters();
+    QCOMPARE(QByteArray(QDBusMetaType::typeToSignature(filters.metaType())), QByteArray("a(sa(us))"));
 }
 
 QTEST_GUILESS_MAIN(RecurveTests)
