@@ -1,0 +1,122 @@
+// Equalizer APO as the engine. It runs inside Windows' own audio service,
+// watches its config folder and reloads whenever a file there changes, so
+// playing a curve is writing recurve.txt.
+#include "engine.h"
+
+#include "apoconfig.h"
+#include "devices.h"
+
+#include <QDir>
+#include <QFile>
+#include <QSettings>
+#include <QThread>
+#include <QTimer>
+
+namespace {
+
+constexpr int kLookInterval = 2000;
+constexpr auto kRegistry = "HKEY_LOCAL_MACHINE\\SOFTWARE\\EqualizerAPO";
+
+QString configFolder() {
+    const QSettings registry(kRegistry, QSettings::Registry64Format);
+    const QString folder = registry.value("ConfigPath").toString();
+    return !folder.isEmpty() && QDir(folder).exists() ? folder : QString();
+}
+
+// Whether Equalizer APO was switched on for this output in its device list.
+bool installedOn(const QString &endpoint) {
+    const QString guid = endpoint.mid(endpoint.lastIndexOf('{'));
+    const QSettings registry(QString(kRegistry) + "\\Child APOs", QSettings::Registry64Format);
+    return registry.childGroups().contains(guid, Qt::CaseInsensitive)
+           || registry.childKeys().contains(guid, Qt::CaseInsensitive);
+}
+
+QByteArray read(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// In place rather than by renaming: while this is open Equalizer APO waits,
+// and while it reads, opening fails for a moment.
+bool write(const QString &path, const QByteArray &text) {
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return file.write(text) == text.size() && file.flush();
+        QThread::msleep(10);
+    }
+    return false;
+}
+
+} // namespace
+
+struct AudioEngine::Private {
+    QTimer look;
+    QString folder;
+    QString state = QStringLiteral("missing");
+    QByteArray played;
+
+    QString main() const { return folder + "/config.txt"; }
+    QString ours() const { return folder + "/" + kApoFile; }
+
+    QString now() {
+        folder = configFolder();
+        if (folder.isEmpty())
+            return QStringLiteral("missing");
+        const ApoConfig kind = apoConfigKind(read(main()));
+        if (kind != ApoConfig::Ours)
+            return kind == ApoConfig::Fresh ? QStringLiteral("fresh") : QStringLiteral("theirs");
+        const QString output = audioDevices().current;
+        if (!output.isEmpty() && !installedOn(output))
+            return QStringLiteral("device");
+        return QStringLiteral("live");
+    }
+};
+
+AudioEngine::AudioEngine(QObject *parent) : QObject(parent), d(new Private) {
+    d->look.setInterval(kLookInterval);
+    connect(&d->look, &QTimer::timeout, this, [this] {
+        const QString state = d->now();
+        if (state == d->state)
+            return;
+        d->state = state;
+        if (state == "live")
+            emit sinkFound(0);
+        else
+            emit sinkLost();
+    });
+}
+
+AudioEngine::~AudioEngine() { delete d; }
+
+bool AudioEngine::start() {
+    d->state = d->now();
+    d->look.start();
+    return true;
+}
+
+void AudioEngine::stop() { d->look.stop(); }
+
+bool AudioEngine::connected() const { return d->look.isActive(); }
+
+// Written even while the output is not set up, so it plays once it is.
+bool AudioEngine::hasSink() const { return d->state == "live" || d->state == "device"; }
+
+int AudioEngine::sinkId() const { return hasSink() ? 1 : -1; }
+
+QString AudioEngine::state() const { return d->state; }
+
+void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, double preamp) {
+    if (d->folder.isEmpty())
+        return;
+    const QByteArray text = apoCurve(left, right, preamp);
+    if (text == d->played && QFile::exists(d->ours()))
+        return;
+    if (write(d->ours(), text))
+        d->played = text;
+    else
+        emit failed(tr("Could not write %1").arg(QDir::toNativeSeparators(d->ours())));
+}
+
+// Nothing to ask for: the file is all there is.
+void AudioEngine::requestControls() {}

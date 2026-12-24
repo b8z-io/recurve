@@ -8,4 +8,4 @@ TEMPLATE = app
 INCLUDEPATH += ../src
 
 HEADERS += simulated_pipewire.h ../src/band.h ../src/correction.h ../src/dsp.h ../src/measurer.h ../src/recorder.h ../src/rew.h ../src/rewapi.h ../src/sweep.h
-SOURCES += measurer_tests.cpp ../src/correction.cpp ../src/dsp.cpp ../src/measurer.cpp ../src/recorder.cpp ../src/rew.cpp ../src/rewapi.cpp ../src/sweep.cpp
+SOURCES += measurer_tests.cpp ../src/correction.cpp ../src/dsp.cpp ../src/measurer.cpp ../src/recorder.cpp ../src/linux/recorder_linux.cpp ../src/linux/devices.cpp ../src/rew.cpp ../src/rewapi.cpp ../src/sweep.cpp

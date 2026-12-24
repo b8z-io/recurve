@@ -8,4 +8,4 @@ TEMPLATE = app
 INCLUDEPATH += ../src
 
 HEADERS += simulated_pipewire.h ../src/band.h ../src/dsp.h ../src/recorder.h ../src/sweep.h
-SOURCES += sweep_tests.cpp ../src/dsp.cpp ../src/recorder.cpp ../src/sweep.cpp
+SOURCES += sweep_tests.cpp ../src/dsp.cpp ../src/recorder.cpp ../src/linux/recorder_linux.cpp ../src/sweep.cpp

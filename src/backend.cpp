@@ -140,8 +140,8 @@ Backend::Backend(QObject *parent, QString configDirectory)
     connect(&m_reconnectTimer, &QTimer::timeout, this, &Backend::reconnect);
     m_reconnectTimer.start();
 
-    m_engine = new PipewireEngine(this);
-    connect(m_engine, &PipewireEngine::sinkFound, this, [this] {
+    m_engine = new AudioEngine(this);
+    connect(m_engine, &AudioEngine::sinkFound, this, [this] {
         setEngineState("live");
         if (m_follow) {
             Preset state;
@@ -151,7 +151,7 @@ Backend::Backend(QObject *parent, QString configDirectory)
         m_engine->requestControls();
         scheduleApply();
     });
-    connect(m_engine, &PipewireEngine::controlsRead, this, [this](const QVariantMap &values) {
+    connect(m_engine, &AudioEngine::controlsRead, this, [this](const QVariantMap &values) {
         if (!values.contains("pre:Gain") || m_engineSplit == values.contains("rpre:Gain"))
             return;
         m_engineSplit = !m_engineSplit;
@@ -159,15 +159,15 @@ Backend::Backend(QObject *parent, QString configDirectory)
     });
     connect(this, &Backend::revisionChanged, this, &Backend::needsRestartChanged);
     connect(this, &Backend::engineStateChanged, this, &Backend::needsRestartChanged);
-    connect(m_engine, &PipewireEngine::sinkLost, this, [this] { setEngineState("missing"); });
-    connect(m_engine, &PipewireEngine::rateChanged, this, [this](int rate) {
+    connect(m_engine, &AudioEngine::sinkLost, this, [this] { setEngineState(m_engine->state()); });
+    connect(m_engine, &AudioEngine::rateChanged, this, [this](int rate) {
         // The drawn curve is computed from the running rate, so a rate switch
         // is a visible change even when not a single band moved.
         m_sampleRate = rate;
         ++m_revision;
         emit revisionChanged();
     });
-    connect(m_engine, &PipewireEngine::failed, this, [this](const QString &error) {
+    connect(m_engine, &AudioEngine::failed, this, [this](const QString &error) {
         setEngineState("offline");
         showMessage(error);
         // A restarted daemon leaves a dead connection behind; rebuild it once
@@ -212,7 +212,7 @@ void Backend::bootstrap() {
         emit bypassChanged();
     } else {
         Preset first;
-        if (m_store.load(QStringLiteral("REW Harman 13 Sep"), &first))
+        if (!firstPreset().isEmpty() && m_store.load(firstPreset(), &first))
             adoptBands(first.bands, first.name, first.preamp, true);
         else
             adoptBands(defaultBands(), {}, 0.0, false);
@@ -579,114 +579,6 @@ void Backend::resetFlat() {
     showMessage(tr("Flat. Nothing is being corrected."));
 }
 
-void Backend::startEngine() {
-    const QString userConf = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                             + "/pipewire/pipewire.conf.d/60-recurve.conf";
-    const QString systemConf = QStringLiteral("/etc/pipewire/pipewire.conf.d/60-recurve.conf");
-
-    if (!QFile::exists(userConf) && !QFile::exists(systemConf)) {
-        if (!QDir().mkpath(QFileInfo(userConf).absolutePath())
-            || !QFile::copy(":/engine/60-recurve.conf", userConf)) {
-            showMessage(tr("Could not install the audio engine config in %1").arg(userConf));
-            return;
-        }
-    }
-
-    showMessage(tr("Restarting PipeWire; sound blinks for a second."));
-    QProcess process;
-    process.start("systemctl", {"--user", "restart", "pipewire"});
-    if (!process.waitForFinished(5000) || process.exitCode() != 0) {
-        showMessage(tr("Could not restart PipeWire. Run: systemctl --user restart pipewire"));
-        return;
-    }
-
-    // Reconnect our own client once the daemon is back.
-    m_engine->stop();
-    QTimer::singleShot(800, this, [this] {
-        setEngineState("offline");
-        reconnect();
-    });
-}
-
-void Backend::makeDefault() {
-    const int id = m_engine->sinkId();
-    if (id <= 0) {
-        showMessage(tr("The Recurve output is not running yet."));
-        return;
-    }
-
-    // Remember the hardware output so the bar can offer a way back to it.
-    QProcess current;
-    current.start("pactl", {"get-default-sink"});
-    if (current.waitForFinished(400)) {
-        const QString name = QString::fromUtf8(current.readAllStandardOutput()).trimmed();
-        if (!name.isEmpty() && name != "recurve.sink") {
-            const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-            QDir().mkpath(cache);
-            QFile file(cache + "/previous-sink");
-            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                file.write(name.toUtf8());
-        }
-    }
-    if (QProcess::execute("wpctl", {"set-default", QString::number(id)}) != 0) {
-        showMessage(tr("Could not switch the default output."));
-        return;
-    }
-    QTimer::singleShot(500, this, &Backend::refreshDefaultSink);
-    showMessage(tr("Recurve is now the default output."));
-}
-
-QVariantList Backend::availableOutputs() {
-    QVariantList outputs;
-    QProcess process;
-    process.start("recurve-output", {"list"});
-    if (!process.waitForFinished(800)) {
-        process.kill();
-        process.waitForFinished(200);
-        return outputs;
-    }
-    const QList<QByteArray> lines = process.readAllStandardOutput().split('\n');
-    for (const QByteArray &line : lines) {
-        if (line.trimmed().isEmpty())
-            continue;
-        const QList<QByteArray> fields = line.split('\t');
-        const QString name = QString::fromUtf8(fields.value(0)).trimmed();
-        if (name.isEmpty())
-            continue;
-        // Only real output hardware; skip another processor and this sink.
-        if (!(name.startsWith("alsa_output.") || name.startsWith("bluez_output.")))
-            continue;
-        QString description = QString::fromUtf8(fields.value(1)).trimmed();
-        if (description.isEmpty())
-            description = name;
-        QVariantMap entry;
-        entry.insert("name", name);
-        entry.insert("description", description);
-        outputs.append(entry);
-    }
-    return outputs;
-}
-
-bool Backend::routeTo(const QString &sink) {
-    if (sink.isEmpty())
-        return false;
-    QProcess process;
-    process.start("recurve-output", {"route", sink});
-    if (!process.waitForFinished(2000)) {
-        process.kill();
-        process.waitForFinished(200);
-        showMessage(tr("Timed out switching the output."));
-        return false;
-    }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        showMessage(tr("Could not switch the output."));
-        return false;
-    }
-    QTimer::singleShot(400, this, &Backend::refreshDefaultSink);
-    showMessage(tr("Recurve now feeds the selected output."));
-    return true;
-}
-
 void Backend::clearMessage() {
     if (m_message.isEmpty())
         return;
@@ -703,37 +595,15 @@ void Backend::applyNow() {
     if (!m_engine->hasSink())
         return;
 
-    QVector<QPair<QString, double>> controls;
-    controls.reserve(2 * (kBandCount * 9 + 1));
-    // An engine from before the speakers were separate has only the left
-    // names, plays them on both sides and ignores the rest.
-    const auto side = [&](const QVector<Band> &bands, const QString &prefix, const QString &preamp) {
-        for (int i = 0; i < bands.size(); ++i) {
-            const Band &band = bands[i];
-            const double freq = clampValue(band.freq, kMinFreq, kMaxFreq);
-            const double q = clampValue(band.q, kMinQ, kMaxQ);
-            const QString base = prefix + QString::number(i);
-
-            // Every band owns a low shelf, a peak and a high shelf node, always
-            // in the chain. A type with zero gain is transparent, so switching
-            // type is just a matter of which one carries the gain.
-            const bool on = band.enabled && !m_bypass;
-            const auto node = [&](const char *name, BandType type) {
-                controls.append({base + name + ":Freq", freq});
-                controls.append({base + name + ":Q", q});
-                controls.append({base + name + ":Gain", on && band.type == type ? band.gain : 0.0});
-            };
-            node("ls", BandType::LowShelf);
-            node("pk", BandType::Peaking);
-            node("hs", BandType::HighShelf);
+    const auto playable = [this](QVector<Band> bands) {
+        for (Band &band : bands) {
+            band.freq = clampValue(band.freq, kMinFreq, kMaxFreq);
+            band.q = clampValue(band.q, kMinQ, kMaxQ);
+            band.enabled = band.enabled && !m_bypass;
         }
-        // A high shelf at DC is a pure gain, which is exactly what a preamp is.
-        controls.append({preamp + ":Gain", m_bypass ? 0.0 : m_preamp});
+        return bands;
     };
-    side(leftBands(), QStringLiteral("b"), QStringLiteral("pre"));
-    side(rightBands(), QStringLiteral("r"), QStringLiteral("rpre"));
-
-    m_engine->pushControls(controls);
+    m_engine->play(playable(leftBands()), playable(rightBands()), m_bypass ? 0.0 : m_preamp);
 }
 
 void Backend::schedulePersist() {
@@ -763,34 +633,13 @@ void Backend::setEngineState(const QString &state) {
     emit engineStateChanged();
 }
 
-void Backend::refreshDefaultSink() {
-    QProcess process;
-    process.start("pactl", {"get-default-sink"});
-    if (!process.waitForFinished(400))
-        return;
-    const QString name = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-    const bool isDefault = name == "recurve.sink";
-    if (isDefault != m_isDefaultSink) {
-        m_isDefaultSink = isDefault;
-        emit defaultSinkChanged();
-    }
-}
-
 void Backend::showMessage(const QString &message) {
     m_message = message;
     emit messageChanged();
 }
 
 void Backend::reconnect() {
-    if (!m_engine->connected() && !m_engine->start()) {
-        setEngineState("offline");
-        return;
-    }
-    if (m_engine->hasSink()) {
-        setEngineState("live");
-        return;
-    }
-    // The daemon is up but the sink is not there: the engine config is not
-    // installed, or PipeWire started before it was.
-    setEngineState("missing");
+    if (!m_engine->connected())
+        m_engine->start();
+    setEngineState(m_engine->state());
 }

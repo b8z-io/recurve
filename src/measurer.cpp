@@ -1,5 +1,6 @@
 #include "measurer.h"
 
+#include "devices.h"
 #include "dsp.h"
 
 #include <QDir>
@@ -8,7 +9,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -23,17 +23,6 @@ constexpr int kMostPositions = 20;
 // The bass needs this much over the noise to be corrected with confidence.
 constexpr double kClearBassDb = 15.0;
 constexpr double kErrorFromHz = 32.0;
-
-QByteArray ask(const QString &program, const QStringList &arguments) {
-    QProcess process;
-    process.start(program, arguments);
-    if (!process.waitForFinished(1000)) {
-        process.kill();
-        process.waitForFinished(200);
-        return {};
-    }
-    return process.readAllStandardOutput();
-}
 
 QJsonObject toJson(const Response &response) {
     QJsonArray db, clear;
@@ -148,28 +137,12 @@ void Measurer::setTrebleDb(double gain) {
     m_workOut.start();
 }
 
-QVariantList Measurer::devicesFromJson(const QByteArray &json, bool sinks) {
-    QVariantList devices;
-    for (const QJsonValue &value : QJsonDocument::fromJson(json).array()) {
-        const QJsonObject device = value.toObject();
-        const QString name = device.value("name").toString();
-        // Hardware only: a sweep through Recurve's own sink, or any other
-        // processor, would measure that as well as the room.
-        const bool real = sinks ? name.startsWith("alsa_output.") || name.startsWith("bluez_output.")
-                                : name.startsWith("alsa_input.") && !name.endsWith(".monitor");
-        if (!real)
-            continue;
-        const QString description = device.value("description").toString().simplified();
-        devices.append(QVariantMap{{"name", name}, {"description", description.isEmpty() ? name : description}});
-    }
-    return devices;
-}
-
 void Measurer::refreshDevices() {
     if (busy())
         return;
-    m_outputs = devicesFromJson(ask("pactl", {"--format=json", "list", "sinks"}), true);
-    m_microphones = devicesFromJson(ask("pactl", {"--format=json", "list", "sources"}), false);
+    const AudioDevices devices = audioDevices();
+    m_outputs = devices.outputs;
+    m_microphones = devices.microphones;
     emit devicesChanged();
 
     const auto has = [](const QVariantList &devices, const QString &name) {
@@ -179,13 +152,12 @@ void Measurer::refreshDevices() {
     if (!has(m_outputs, m_output)) {
         // What Recurve feeds now is what is worth correcting. With neither,
         // choose nothing: guessing could play into headphones.
-        const QString fed = QString::fromUtf8(ask("recurve-output", {"target"})).trimmed();
-        m_output = has(m_outputs, fed) ? fed : QString();
+        m_output = has(m_outputs, devices.current) ? devices.current : QString();
     }
     if (!has(m_microphones, m_microphone)) {
         m_microphone.clear();
         for (const QVariant &device : std::as_const(m_microphones)) {
-            if (device.toMap().value("name").toString().contains("umik", Qt::CaseInsensitive))
+            if (device.toMap().value("description").toString().contains("umik", Qt::CaseInsensitive))
                 m_microphone = device.toMap().value("name").toString();
         }
     }

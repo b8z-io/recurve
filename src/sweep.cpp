@@ -61,6 +61,64 @@ void fft(std::vector<Complex> &x, bool inverse) {
     }
 }
 
+// A computer that is too busy, or a bad cable, can lose a stretch of sound or
+// slip in a silence. The notes before it then arrive out of step with those
+// after. Compares when each octave arrives. A room makes low notes ring and so
+// peak late, but nothing can make them arrive ahead of the higher ones.
+bool lostSound(const SweepResult &result, int rate) {
+    struct Octave { double centre, earlyMs, lateMs; };
+    constexpr Octave octaves[] = {{63, 8, 60},  {125, 5, 25}, {250, 4, 10}, {500, 4, 8},
+                                  {1000, 4, 6}, {2000, 4, 4}, {4000, 4, 4}, {8000, 4, 4}, {14000, 4, 4}};
+    // Less clear than this, and the loudest moment may be noise.
+    constexpr double clearEnough = 15.0;
+
+    // From well before the direct sound: that is where the other notes land
+    // when the loudest came after the gap.
+    const QVector<double> heard = impulsePower(result, rate, -kBeforePeak / 2);
+    const QVector<double> noise = impulsePower(result, rate, result.noiseOffset);
+    const size_t size = size_t(result.impulse.size());
+    std::vector<Complex> spectrum(size);
+    for (size_t i = 0; i < size; ++i)
+        spectrum[i] = result.impulse[qsizetype(i)];
+    fft(spectrum, false);
+
+    std::vector<std::pair<double, Octave>> arrivals; // ms, low notes first
+    for (const Octave &octave : octaves) {
+        double signalSum = 0.0, noiseSum = 0.0;
+        const int to = std::min(int(octave.centre * M_SQRT2 * kPowerSize / rate), int(heard.size()) - 1);
+        for (int i = int(octave.centre * M_SQRT1_2 * kPowerSize / rate); i <= to; ++i) {
+            signalSum += heard[i];
+            noiseSum += noise[i];
+        }
+        if (0.5 * (toDb(signalSum) - toDb(noiseSum)) < clearEnough)
+            continue;
+
+        // Positive frequencies only, which gives the envelope.
+        std::vector<Complex> band(size);
+        for (size_t i = 1; i < size / 2; ++i) {
+            const double distance = std::log2(double(i) * rate / double(size) / octave.centre) / 0.6;
+            if (std::abs(distance) < 1.0)
+                band[i] = spectrum[i] * (0.5 + 0.5 * std::cos(M_PI * distance));
+        }
+        fft(band, true);
+        const auto loudest = std::max_element(band.begin(), band.end(), [](const Complex &a, const Complex &b) {
+            return std::norm(a) < std::norm(b);
+        });
+        arrivals.push_back({1000.0 * double(loudest - band.begin()) / rate, octave});
+    }
+    for (size_t low = 0; low < arrivals.size(); ++low) {
+        for (size_t high = low + 1; high < arrivals.size(); ++high) {
+            // Only the high ones arrive sharply enough to compare with.
+            if (arrivals[high].second.centre < 2000)
+                continue;
+            const double late = arrivals[low].first - arrivals[high].first;
+            if (late > arrivals[low].second.lateMs || -late > arrivals[low].second.earlyMs)
+                return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 QVector<float> makeSweep(const SweepSpec &spec) {
@@ -158,6 +216,11 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
     if (result.clearDb < kMinClearDb) {
         result.impulse.clear();
         result.error = tr("The sweep is barely louder than the room. Turn it up, or quieten the room.");
+        return result;
+    }
+    if (lostSound(result, spec.rate)) {
+        result.impulse.clear();
+        result.error = tr("Part of the sweep went missing. Close other programs and measure again.");
         return result;
     }
     result.ok = true;

@@ -1,5 +1,6 @@
-// Talks to the running PipeWire daemon: finds the Recurve sink node and
-// retunes its biquads through SPA_PROP_params.
+// Whatever runs the filters: on Linux the Recurve sink in the PipeWire daemon,
+// retuned through SPA_PROP_params; on Windows Equalizer APO, through its config
+// file.
 #pragma once
 
 #include <QObject>
@@ -7,27 +8,31 @@
 #include <QVariantMap>
 #include <QVector>
 
-class PipewireEngine : public QObject {
+#include "band.h"
+
+class AudioEngine : public QObject {
     Q_OBJECT
 
 public:
     struct Private;
 
-    explicit PipewireEngine(QObject *parent = nullptr);
-    ~PipewireEngine() override;
+    explicit AudioEngine(QObject *parent = nullptr);
+    ~AudioEngine() override;
 
-    // Connects to the machine's PipeWire daemon. Safe to call again after a
-    // restart of the daemon; returns false when it could not connect.
+    // Connects to it. Safe to call again after it restarted; returns false when
+    // it could not connect.
     bool start();
     void stop();
 
     bool connected() const;
+    // "live", or what is in the way: "offline", "missing", and on Windows also
+    // "device" (not on this output) and "theirs" (other settings in use).
+    QString state() const;
     bool hasSink() const;
     int sinkId() const;
 
-    // Pushes a batch of control values, e.g. {"b3pk:Gain", -4.5}, in one
-    // parameter update so the whole curve changes between two buffers.
-    void pushControls(const QVector<QPair<QString, double>> &controls);
+    // The whole curve for both speakers, changed in one go.
+    void play(const QVector<Band> &left, const QVector<Band> &right, double preamp);
     void requestControls();
 
 signals:

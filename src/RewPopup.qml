@@ -51,7 +51,9 @@ Popup {
             wrapMode: Text.WordWrap
             color: popup.faint
             text: rew.state === "absent"
-                  ? qsTr("REW is not installed. Install roomeqwizard-beta from the AUR and jre17-openjdk, then come back.")
+                  ? (Qt.platform.os === "windows"
+                     ? qsTr("REW is not installed. Get version 5.40 or later from roomeqwizard.com, then come back.")
+                     : qsTr("REW is not installed. Install roomeqwizard-beta from the AUR and jre17-openjdk, then come back."))
                 : rew.state === "stopped"
                   ? qsTr("REW is not running, or its API is off. Start it here, or turn on the API in REW's preferences.")
                 : rew.state === "starting"

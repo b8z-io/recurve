@@ -1,6 +1,5 @@
 // Plays a sound through one chosen output while recording one chosen input.
-// Both ends are named PipeWire nodes, so the sweep can go straight to the
-// hardware and past Recurve's own correction.
+// The sweep goes straight to the hardware and past Recurve's own correction.
 #pragma once
 
 #include <QElapsedTimer>
@@ -17,12 +16,14 @@ public:
     enum class Channel { Both, Left, Right };
 
     struct Request {
-        QString sink;   // node.name of the output
-        QString source; // node.name of the microphone
+        QString sink;   // the output, by its name in audioDevices()
+        QString source; // the microphone, likewise
         Channel channel = Channel::Both;
         int rate = 48000;
         QVector<float> sound;
     };
+
+    struct Run; // recorder_run.h
 
     // Nothing louder than this is ever played, whatever is asked for.
     static constexpr float kLoudest = 0.5f; // -6 dBFS
@@ -46,7 +47,7 @@ signals:
     void failed(const QString &message);
 
 private:
-    struct Run;
+    static std::unique_ptr<Run> makeRun(); // the platform's
     void check();
     void fail(const QString &message);
 

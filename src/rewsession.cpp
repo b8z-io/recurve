@@ -10,8 +10,10 @@
 #include <QNetworkReply>
 #include <QStandardPaths>
 
+#ifndef Q_OS_WIN
 #include <signal.h>
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -31,7 +33,9 @@ RewSession::RewSession(QObject *parent, quint16 port) : QObject(parent), m_port(
 
     // The launcher is a shell script that runs Java. Giving it its own process
     // group lets stop() reach both.
+#ifndef Q_OS_WIN
     m_child.setChildProcessModifier([] { ::setpgid(0, 0); });
+#endif
     m_child.setStandardOutputFile(QProcess::nullDevice());
     m_child.setStandardErrorFile(QProcess::nullDevice());
     connect(&m_child, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -72,6 +76,13 @@ QString RewSession::findLauncher() {
         if (!path.isEmpty())
             return path;
     }
+#ifdef Q_OS_WIN
+    for (const char *folder : {"ProgramFiles", "ProgramW6432"}) {
+        const QString path = qEnvironmentVariable(folder) + "/REW/roomeqwizard.exe";
+        if (runnable(path))
+            return path;
+    }
+#endif
     for (const QString &path : {QDir::homePath() + "/REW/roomeqwizard",
                                 QStringLiteral("/opt/REW/roomeqwizard")}) {
         if (runnable(path))
@@ -224,6 +235,10 @@ void RewSession::stop() {
             return;
     }
 
+#ifdef Q_OS_WIN
+    m_child.kill();
+    m_child.waitForFinished(1000);
+#else
     const qint64 pid = m_child.processId();
     if (pid <= 0)
         return;
@@ -232,6 +247,7 @@ void RewSession::stop() {
         ::kill(-static_cast<pid_t>(pid), SIGKILL);
         m_child.waitForFinished(1000);
     }
+#endif
 }
 
 void RewSession::importFilters(const QString &uuid, const QString &title) {

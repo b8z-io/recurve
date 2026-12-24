@@ -1,0 +1,191 @@
+name: Windows
+
+on:
+  push:
+    branches: [windows, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.8.3
+  APO: EqualizerAPO-x64-1.4.2.exe
+  APO_SHA256: 7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa
+  APO_SOURCE: EqualizerAPO-src-1.4.2.zip
+  APO_SOURCE_SHA256: bacd5c78be71f3aaab010684ab39f0e5c1bbb45fcd75cbb92c103a145a731dc4
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache/restore@v6
+        id: qt
+        with:
+          path: C:\Qt
+          key: qt-${{ env.QT_VERSION }}-msvc2022
+
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pip install aqtinstall==3.3.0
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O C:\Qt
+          if ($LASTEXITCODE) { exit 1 }
+
+      - uses: actions/cache/save@v6
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          path: C:\Qt
+          key: qt-${{ env.QT_VERSION }}-msvc2022
+
+      - uses: actions/cache@v6
+        id: apo
+        with:
+          path: apo
+          key: apo-${{ env.APO_SHA256 }}-${{ env.APO_SOURCE_SHA256 }}
+
+      - name: Get Equalizer APO
+        if: steps.apo.outputs.cache-hit != 'true'
+        run: |
+          New-Item -ItemType Directory -Force apo | Out-Null
+          foreach ($file in $env:APO, $env:APO_SOURCE) {
+            curl.exe -fsSL --retry 5 --retry-all-errors -o "apo\$file" "https://downloads.sourceforge.net/project/equalizerapo/1.4.2/$file"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+
+      - name: Check Equalizer APO
+        run: |
+          foreach ($pair in @(@($env:APO, $env:APO_SHA256), @($env:APO_SOURCE, $env:APO_SOURCE_SHA256))) {
+            $hash = (Get-FileHash "apo\$($pair[0])" -Algorithm SHA256).Hash
+            if ($hash -ne $pair[1]) { Write-Error "$($pair[0]) is $hash"; exit 1 }
+          }
+
+      - name: Set up the compiler
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^(PATH|INCLUDE|LIB|LIBPATH|VCToolsRedistDir)=(.*)$') { "$($Matches[1])=$($Matches[2])" >> $env:GITHUB_ENV }
+          }
+          "C:\Qt\$env:QT_VERSION\msvc2022_64\bin" >> $env:GITHUB_PATH
+
+      - name: Build the app and the tests
+        run: |
+          # Side by side; each compiles on several cores by itself.
+          $jobs = foreach ($project in 'recurve', 'tests\correction_tests', 'tests\window_tests', 'tests\windows_tests') {
+            $name = Split-Path $project -Leaf
+            Start-ThreadJob -Name $name -ArgumentList $PWD, $project, $name {
+              param($root, $project, $name)
+              $folder = "$root\build\$name"
+              New-Item -ItemType Directory -Force $folder | Out-Null
+              cmd /c "cd /d $folder && qmake $root\$project.pro QMAKE_CXXFLAGS+=/MP CONFIG-=debug_and_release CONFIG+=release && nmake /nologo 2>&1"
+              if ($LASTEXITCODE) { throw "$name did not build" }
+            }
+          }
+          $failed = $false
+          foreach ($job in $jobs) {
+            "::group::$($job.Name)"
+            Receive-Job $job -Wait -ErrorAction Continue
+            "::endgroup::"
+            if ($job.State -eq 'Failed') { $failed = $true; "::error::$($job.Name) did not build" }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Install a virtual sound cable
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1
+
+      - name: Unpack Equalizer APO for the tests
+        run: |
+          7z x "apo\$env:APO" -oC:\apo -y | Out-Null
+          Get-ChildItem -Recurse C:\apo | Select-Object -First 60 -ExpandProperty FullName
+          New-Item -Force 'HKLM:\SOFTWARE\EqualizerAPO' | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO' ConfigPath 'C:\apo\config'
+          Set-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO' InstallPath 'C:\apo'
+          Set-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO' EnableTrace 'false'
+
+      - name: Test
+        timeout-minutes: 6
+        env:
+          RECURVE_APO: C:\apo
+          RECURVE_CABLE: 1
+          RECURVE_RECORDINGS: ${{ github.workspace }}\recordings
+          QT_FORCE_STDERR_LOGGING: 1
+        run: |
+          New-Item -ItemType Directory -Force recordings | Out-Null
+          $failed = $false
+          foreach ($suite in 'correction_tests', 'window_tests', 'windows_tests') {
+            if ($suite -eq 'window_tests') { $env:QT_QPA_PLATFORM = 'offscreen' } else { $env:QT_QPA_PLATFORM = '' }
+            "::group::$suite"
+            cmd /c "build\$suite\$suite.exe 2>&1"
+            $code = $LASTEXITCODE
+            "::endgroup::"
+            if ($code) { $failed = $true; "::error::$suite failed ($code)" }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Package
+        run: |
+          $version = [regex]::Match((Get-Content -Raw src\main.cpp), 'setApplicationVersion\("([^"]+)"\)').Groups[1].Value
+          "VERSION=$version" >> $env:GITHUB_ENV
+          $dist = "$PWD\dist"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item build\recurve\recurve.exe $dist
+          windeployqt --release --no-translations --no-compiler-runtime --qmldir src "$dist\recurve.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" $dist
+          Copy-Item "apo\$env:APO" $dist
+          Copy-Item LICENSE "$dist\LICENSE.txt"
+          Copy-Item installer\THIRD-PARTY.txt $dist
+          iscc /Qp "/DAppVersion=$version" "/DDist=$dist" installer\recurve.iss
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Move-Item "installer\Recurve-$version-Setup.exe" out
+          Copy-Item "apo\$env:APO_SOURCE" out
+
+      - name: Install it and open it, as a user would
+        timeout-minutes: 4
+        run: |
+          # Equalizer APO counts as installed here, so its installer stays shut.
+          Start-Process -Wait "out\Recurve-$env:VERSION-Setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          $left = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter state.json -ErrorAction SilentlyContinue | Where-Object FullName -Match 'recurve' | Where-Object FullName -NotMatch 'qttest'
+          if ($left) { Write-Error "Settings before the first run: $($left.FullName)"; exit 1 }
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          $env:QT_QUICK_BACKEND = 'software'
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $app = Start-Process -PassThru "$env:ProgramFiles\Recurve\recurve.exe" -RedirectStandardError "$env:RUNNER_TEMP\app.log"
+          Start-Sleep 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$PWD\screenshot.png")
+          Get-Content "$env:RUNNER_TEMP\app.log"
+          $app.Refresh()
+          if ($app.HasExited) { Write-Error "Recurve closed by itself ($($app.ExitCode))"; exit 1 }
+          "Window: $($app.MainWindowTitle)"
+          if ($app.MainWindowTitle -ne 'Recurve') { Write-Error 'No window'; exit 1 }
+          Stop-Process $app
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-output
+          path: |
+            screenshot.png
+            recordings
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Recurve-Windows
+          path: out

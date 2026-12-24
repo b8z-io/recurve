@@ -2,6 +2,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "apoconfig.h"
 #include "dsp.h"
 #include "filepicker.h"
 #include "presets.h"
@@ -11,6 +12,39 @@ class RecurveTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void writesEqualizerApoCurves() {
+        const Band peak{true, BandType::Peaking, 4000, -3.14159, 5.58};
+        const Band low{true, BandType::LowShelf, 105, 2, 0.707};
+        const Band off{false, BandType::Peaking, 500, 9, 1};
+        const QByteArray same = apoCurve({peak, off}, {peak, off}, -4.1);
+        QVERIFY(same.contains("Channel: all\r\nPreamp: -4.10 dB\r\n"));
+        QCOMPARE(same.count("Filter:"), 1);
+        // Three decimals would read as thousands.
+        QVERIFY(same.contains("Filter: ON PK Fc 4000.00 Hz Gain -3.14 dB Q 5.5800\r\n"));
+        QVERIFY(!same.contains("Channel: L"));
+
+        const QByteArray split = apoCurve({peak}, {low}, 0);
+        QVERIFY(!split.contains("Preamp"));
+        QVERIFY(split.indexOf("PK") > split.indexOf("Channel: L") && split.indexOf("PK") < split.indexOf("Channel: R"));
+        QVERIFY(split.indexOf("LSC") > split.indexOf("Channel: R"));
+    }
+    void leavesOtherPeoplesApoSettingsAlone() {
+        const QByteArray installed = "Preamp: -6 dB\r\nInclude: example.txt\r\nGraphicEQ: 25 0; 40 0; 63 0; 100 0; "
+                                     "160 0; 250 0; 400 0; 630 0; 1000 0; 1600 0; 2500 0; 4000 0; 6300 0; 10000 0; 16000 0";
+        QCOMPARE(apoConfigKind(installed), ApoConfig::Fresh);
+        QCOMPARE(apoConfigKind(""), ApoConfig::Fresh);
+        QCOMPARE(apoConfigKind("# nothing\r\n"), ApoConfig::Fresh);
+        const QByteArray peace = "\xEF\xBB\xBF" "Device: Speakers\r\nInclude: peace.txt\r\n";
+        QCOMPARE(apoConfigKind(peace), ApoConfig::Theirs);
+        QCOMPARE(apoConfigKind("Preamp: -5 dB"), ApoConfig::Theirs);
+        QCOMPARE(apoConfigKind("# Include: recurve.txt"), ApoConfig::Fresh);
+
+        const QByteArray both = apoWithRecurve(peace);
+        QCOMPARE(apoConfigKind(both), ApoConfig::Ours);
+        QVERIFY(both.startsWith("\xEF\xBB\xBF" "Include: recurve.txt\r\nDevice:") && both.endsWith("Include: peace.txt\r\n"));
+        QCOMPARE(apoWithRecurve(both), both);
+        QCOMPARE(apoConfigKind(apoOnlyRecurve()), ApoConfig::Ours);
+    }
     void peakingHitsItsGainAtTheCentre();
     void lowShelfReachesItsGainAtDc();
     void highShelfReachesItsGainAtNyquist();

@@ -7,4 +7,4 @@ TEMPLATE = app
 INCLUDEPATH += ../src
 
 HEADERS += ../src/band.h ../src/dsp.h ../src/rew.h ../src/presets.h ../src/filepicker.h
-SOURCES += recurve_tests.cpp ../src/dsp.cpp ../src/rew.cpp ../src/presets.cpp ../src/filepicker.cpp
+SOURCES += recurve_tests.cpp ../src/dsp.cpp ../src/rew.cpp ../src/presets.cpp ../src/linux/filepicker.cpp ../src/apoconfig.cpp
