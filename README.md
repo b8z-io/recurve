@@ -208,7 +208,7 @@ bar widget is separate: `omarchy plugin remove b8z-io.recurve`.
 
 ```sh
 ./bin/build      # qmake6 + make, into build/recurve
-./bin/test       # biquad, REW, preset and window tests, offscreen
+./bin/test       # all tests: offscreen, and silent (sweeps use a simulated room)
 RECURVE_REW_LIVE=/usr/bin/roomeqwizard-beta ./bin/test   # also against a real REW
 ./bin/install    # package and install
 ```

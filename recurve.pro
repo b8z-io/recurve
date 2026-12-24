@@ -13,9 +13,11 @@ HEADERS += \
     $$PWD/src/engine.h \
     $$PWD/src/filepicker.h \
     $$PWD/src/presets.h \
+    $$PWD/src/recorder.h \
     $$PWD/src/rew.h \
     $$PWD/src/rewapi.h \
     $$PWD/src/rewsession.h \
+    $$PWD/src/sweep.h \
     $$PWD/src/theme.h \
     $$PWD/src/translator.h
 
@@ -26,9 +28,11 @@ SOURCES += \
     $$PWD/src/engine.cpp \
     $$PWD/src/filepicker.cpp \
     $$PWD/src/presets.cpp \
+    $$PWD/src/recorder.cpp \
     $$PWD/src/rew.cpp \
     $$PWD/src/rewapi.cpp \
     $$PWD/src/rewsession.cpp \
+    $$PWD/src/sweep.cpp \
     $$PWD/src/theme.cpp \
     $$PWD/src/translator.cpp
 
