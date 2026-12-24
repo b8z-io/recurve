@@ -1,0 +1,14 @@
+Recurve is MIT licensed; see LICENSE.txt. It comes with:
+
+Equalizer APO 1.4.2, copyright Jonas Thedering and contributors
+  A separate program, included as its own unmodified installer.
+  GNU General Public License, version 2 or later.
+  Source code: EqualizerAPO-src-1.4.2.zip, offered beside this download and at
+  https://sourceforge.net/projects/equalizerapo/files/1.4.2/
+
+Qt 6, copyright The Qt Company and contributors
+  GNU Lesser General Public License, version 3. The Qt libraries are the
+  separate .dll files in this folder and can be replaced.
+  Source code: https://download.qt.io/official_releases/qt/
+
+Microsoft Visual C++ runtime, copyright Microsoft

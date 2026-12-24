@@ -12,7 +12,7 @@
 #include <QVariantList>
 #include <QVector>
 
-class PipewireEngine;
+class AudioEngine;
 
 class BandModel : public QAbstractListModel {
     Q_OBJECT
@@ -56,6 +56,9 @@ class Backend : public QObject {
     Q_PROPERTY(QString presetName READ presetName NOTIFY presetChanged)
     Q_PROPERTY(QStringList presetNames READ presetNames NOTIFY presetListChanged)
     Q_PROPERTY(QString engineState READ engineState NOTIFY engineStateChanged)
+    // What to tell about it: badge, and unless it is live title, text and the
+    // labels of one or two buttons, action and other.
+    Q_PROPERTY(QVariantMap engineHelp READ engineHelp NOTIFY engineStateChanged)
     Q_PROPERTY(bool engineLive READ engineLive NOTIFY engineStateChanged)
     Q_PROPERTY(bool isDefaultSink READ isDefaultSink NOTIFY defaultSinkChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
@@ -106,6 +109,7 @@ public:
     QStringList presetNames() const { return m_store.names(); }
 
     QString engineState() const { return m_engineState; }
+    QVariantMap engineHelp() const;
     bool engineLive() const { return m_engineState == "live"; }
     bool isDefaultSink() const { return m_isDefaultSink; }
 
@@ -134,7 +138,9 @@ public:
     Q_INVOKABLE bool deletePreset(const QString &name);
     Q_INVOKABLE void resetFlat();
 
+    // The two buttons of engineHelp.
     Q_INVOKABLE void startEngine();
+    Q_INVOKABLE void keepOtherSettings();
     Q_INVOKABLE void makeDefault();
     // Hardware outputs Recurve can feed, as [{ "name": node, "description": label }].
     // Reads the same helper the bar widget uses so there is one source of truth.
@@ -172,11 +178,13 @@ private:
     Preset currentPreset() const;
     void adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp,
                     const QVector<Band> &right = {});
+    // What a fresh install plays; empty for flat.
+    static QString firstPreset();
     static QVector<Band> defaultBands();
 
     BandModel m_model;
     PresetStore m_store;
-    PipewireEngine *m_engine = nullptr;
+    AudioEngine *m_engine = nullptr;
     // m_model is the side being edited. m_other is the other one; after the
     // sides are joined it stays, so that splitting again brings it back.
     QVector<Band> m_other;

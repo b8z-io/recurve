@@ -86,19 +86,17 @@ ApplicationWindow {
                     Layout.preferredWidth: stateLabel.implicitWidth + 18
                     radius: Math.min(4, theme.radius)
                     color: backend.engineState === "live" ? "#25301F"
-                         : backend.engineState === "missing" ? "#33291C" : "#33211F"
+                         : backend.engineState !== "offline" ? "#33291C" : "#33211F"
                     border.color: backend.engineState === "live" ? "#3C5230"
-                                : backend.engineState === "missing" ? "#57442A" : "#57332F"
+                                : backend.engineState !== "offline" ? "#57442A" : "#57332F"
 
                     Label {
                         id: stateLabel
                         anchors.centerIn: parent
                         font.pixelSize: 11
-                        text: backend.engineState === "live" ? qsTr("engine live")
-                            : backend.engineState === "missing" ? qsTr("engine not loaded")
-                            : qsTr("PipeWire offline")
+                        text: backend.engineHelp.badge
                         color: backend.engineState === "live" ? "#B9CFA7"
-                             : backend.engineState === "missing" ? "#D8B77F" : "#E4A099"
+                             : backend.engineState !== "offline" ? "#D8B77F" : "#E4A099"
                     }
                 }
 
@@ -115,7 +113,8 @@ ApplicationWindow {
 
                 Button {
                     id: outputButton
-                    visible: backend.engineLive
+                    // Elsewhere the system picks the output.
+                    visible: backend.engineLive && Qt.platform.os === "linux"
                     text: qsTr("Output")
                     onClicked: outputPopup.open()
                     ToolTip.visible: hovered
@@ -159,9 +158,7 @@ ApplicationWindow {
 
                     Label {
                         Layout.fillWidth: true
-                        text: backend.engineState === "missing"
-                              ? qsTr("The Recurve output is not running")
-                              : qsTr("PipeWire is not reachable")
+                        text: backend.engineHelp.title || ""
                         color: win.ink
                         font.pixelSize: 19
                         horizontalAlignment: Text.AlignHCenter
@@ -171,16 +168,22 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
                         color: win.dim
-                        text: backend.engineState === "missing"
-                              ? qsTr("Install the audio engine once, then restart PipeWire. After that the equalizer runs in the background, even when this window is closed.")
-                              : qsTr("Start the PipeWire user service, then press E to try again.")
+                        text: backend.engineHelp.text || ""
                     }
-                    Button {
+                    Row {
                         Layout.alignment: Qt.AlignHCenter
-                        visible: backend.engineState === "missing"
-                        highlighted: true
-                        text: qsTr("Set up the engine (E)")
-                        onClicked: backend.startEngine()
+                        spacing: 10
+                        Button {
+                            visible: text !== ""
+                            highlighted: true
+                            text: backend.engineHelp.action || ""
+                            onClicked: backend.startEngine()
+                        }
+                        Button {
+                            visible: text !== ""
+                            text: backend.engineHelp.other || ""
+                            onClicked: backend.keepOtherSettings()
+                        }
                     }
                 }
             }

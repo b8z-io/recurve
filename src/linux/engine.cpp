@@ -11,8 +11,8 @@
 #include <cerrno>
 #include <cstring>
 
-struct PipewireEngine::Private {
-    PipewireEngine *q = nullptr;
+struct AudioEngine::Private {
+    AudioEngine *q = nullptr;
 
     pw_thread_loop *loop = nullptr;
     pw_context *context = nullptr;
@@ -68,7 +68,7 @@ void onNodeParam(void *data, int seq, uint32_t id, uint32_t index, uint32_t next
     (void)id;
     (void)index;
     (void)next;
-    auto *d = static_cast<PipewireEngine::Private *>(data);
+    auto *d = static_cast<AudioEngine::Private *>(data);
     if (param)
         d->readProps(param);
 }
@@ -82,7 +82,7 @@ void onRegistryGlobal(void *data, uint32_t id, uint32_t permissions, const char 
                       uint32_t version, const spa_dict *props) {
     (void)permissions;
     (void)version;
-    auto *d = static_cast<PipewireEngine::Private *>(data);
+    auto *d = static_cast<AudioEngine::Private *>(data);
     if (d->node || std::strcmp(type, PW_TYPE_INTERFACE_Node) != 0)
         return;
     const char *name = props ? spa_dict_lookup(props, PW_KEY_NODE_NAME) : nullptr;
@@ -99,7 +99,7 @@ void onRegistryGlobal(void *data, uint32_t id, uint32_t permissions, const char 
 }
 
 void onRegistryGlobalRemove(void *data, uint32_t id) {
-    auto *d = static_cast<PipewireEngine::Private *>(data);
+    auto *d = static_cast<AudioEngine::Private *>(data);
     if (d->sinkId.load() == id)
         d->dropNode();
 }
@@ -107,7 +107,7 @@ void onRegistryGlobalRemove(void *data, uint32_t id) {
 void onCoreError(void *data, uint32_t id, int seq, int res, const char *message) {
     (void)id;
     (void)seq;
-    auto *d = static_cast<PipewireEngine::Private *>(data);
+    auto *d = static_cast<AudioEngine::Private *>(data);
     (void)res;
     // This includes the daemon restarting under us: the connection is gone and
     // the backend has to build a new one.
@@ -127,7 +127,7 @@ const pw_registry_events registryEvents = {
 
 } // namespace
 
-bool PipewireEngine::Private::buildPod(uint8_t *buffer, size_t size,
+bool AudioEngine::Private::buildPod(uint8_t *buffer, size_t size,
                                        const QVector<QPair<QString, double>> &controls,
                                        const spa_pod **pod) {
     spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, static_cast<uint32_t>(size));
@@ -150,7 +150,7 @@ bool PipewireEngine::Private::buildPod(uint8_t *buffer, size_t size,
     return true;
 }
 
-void PipewireEngine::Private::readProps(const spa_pod *param) {
+void AudioEngine::Private::readProps(const spa_pod *param) {
     if (!spa_pod_is_object_type(param, SPA_TYPE_OBJECT_Props))
         return;
     QVariantMap values;
@@ -176,7 +176,7 @@ void PipewireEngine::Private::readProps(const spa_pod *param) {
         Q_EMIT q->controlsRead(values);
 }
 
-void PipewireEngine::Private::dropNode() {
+void AudioEngine::Private::dropNode() {
     if (node) {
         spa_hook_remove(&nodeHook);
         pw_proxy_destroy(reinterpret_cast<pw_proxy *>(node));
@@ -186,16 +186,16 @@ void PipewireEngine::Private::dropNode() {
     Q_EMIT q->sinkLost();
 }
 
-PipewireEngine::PipewireEngine(QObject *parent) : QObject(parent), d(new Private) {
+AudioEngine::AudioEngine(QObject *parent) : QObject(parent), d(new Private) {
     d->q = this;
 }
 
-PipewireEngine::~PipewireEngine() {
+AudioEngine::~AudioEngine() {
     stop();
     delete d;
 }
 
-bool PipewireEngine::start() {
+bool AudioEngine::start() {
     if (d->loop)
         return d->core != nullptr;
 
@@ -226,7 +226,7 @@ bool PipewireEngine::start() {
     return true;
 }
 
-void PipewireEngine::stop() {
+void AudioEngine::stop() {
     if (!d->loop)
         return;
     pw_thread_loop_lock(d->loop);
@@ -247,11 +247,11 @@ void PipewireEngine::stop() {
     d->loop = nullptr;
 }
 
-bool PipewireEngine::connected() const { return d->core != nullptr; }
-bool PipewireEngine::hasSink() const { return d->node != nullptr; }
-int PipewireEngine::sinkId() const { return static_cast<int>(d->sinkId.load()); }
+bool AudioEngine::connected() const { return d->core != nullptr; }
+bool AudioEngine::hasSink() const { return d->node != nullptr; }
+int AudioEngine::sinkId() const { return static_cast<int>(d->sinkId.load()); }
 
-void PipewireEngine::requestControls() {
+void AudioEngine::requestControls() {
     if (!d->loop || !d->node)
         return;
     pw_thread_loop_lock(d->loop);
@@ -259,15 +259,44 @@ void PipewireEngine::requestControls() {
     pw_thread_loop_unlock(d->loop);
 }
 
-void PipewireEngine::pushControls(const QVector<QPair<QString, double>> &controls) {
-    if (!d->loop || !d->node || controls.isEmpty())
-        return;
+QString AudioEngine::state() const {
+    return !connected() ? QStringLiteral("offline") : hasSink() ? QStringLiteral("live") : QStringLiteral("missing");
+}
 
+void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, double preamp) {
+    QVector<QPair<QString, double>> controls;
+    controls.reserve(2 * (kMaxBands * 9 + 1));
+    // An engine from before the speakers were separate has only the left
+    // names, plays them on both sides and ignores the rest.
+    const auto side = [&](const QVector<Band> &bands, const QString &prefix, const QString &preampName) {
+        for (int i = 0; i < bands.size(); ++i) {
+            const Band &band = bands[i];
+            const QString base = prefix + QString::number(i);
+
+            // Every band owns a low shelf, a peak and a high shelf node, always
+            // in the chain. A type with zero gain is transparent, so switching
+            // type is just a matter of which one carries the gain.
+            const auto node = [&](const char *name, BandType type) {
+                controls.append({base + name + ":Freq", band.freq});
+                controls.append({base + name + ":Q", band.q});
+                controls.append({base + name + ":Gain", band.enabled && band.type == type ? band.gain : 0.0});
+            };
+            node("ls", BandType::LowShelf);
+            node("pk", BandType::Peaking);
+            node("hs", BandType::HighShelf);
+        }
+        // A high shelf at DC is a pure gain, which is exactly what a preamp is.
+        controls.append({preampName + ":Gain", preamp});
+    };
+    side(left, QStringLiteral("b"), QStringLiteral("pre"));
+    side(right, QStringLiteral("r"), QStringLiteral("rpre"));
+
+    if (!d->loop || !d->node)
+        return;
     uint8_t buffer[32768];
     const spa_pod *pod = nullptr;
     if (!d->buildPod(buffer, sizeof(buffer), controls, &pod))
         return;
-
     pw_thread_loop_lock(d->loop);
     if (d->node)
         pw_node_set_param(d->node, SPA_PARAM_Props, 0, pod);

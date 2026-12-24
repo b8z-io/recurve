@@ -1,0 +1,24 @@
+// Speaks Equalizer APO's configuration language. Recurve owns one file,
+// recurve.txt, which the main config.txt includes.
+#pragma once
+
+#include <QByteArray>
+#include <QVector>
+
+#include "band.h"
+
+constexpr auto kApoFile = "recurve.txt";
+
+// The curve for both speakers, as the contents of recurve.txt.
+QByteArray apoCurve(const QVector<Band> &left, const QVector<Band> &right, double preamp);
+
+enum class ApoConfig {
+    Fresh, // as installed, or empty: a demonstration nobody chose
+    Ours,  // plays recurve.txt
+    Theirs // someone's own settings, without Recurve
+};
+ApoConfig apoConfigKind(const QByteArray &config);
+
+// config.txt playing Recurve alone, or on top of what it plays already.
+QByteArray apoOnlyRecurve();
+QByteArray apoWithRecurve(const QByteArray &config);
