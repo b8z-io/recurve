@@ -61,12 +61,14 @@ void fft(std::vector<Complex> &x, bool inverse) {
     }
 }
 
-// A computer that is too busy, or a bad cable, can lose a stretch of sound. All
-// notes after it then seem to arrive earlier than those before. Compares when
-// each octave arrives; the lower ones ring in a room, so they get more leeway.
+// A computer that is too busy, or a bad cable, can lose a stretch of sound or
+// slip in a silence. The notes before it then arrive out of step with those
+// after. Compares when each octave arrives. A room makes low notes ring and so
+// peak late, but nothing can make them arrive ahead of the higher ones.
 bool lostSound(const SweepResult &result, int rate) {
-    struct Octave { double centre, leewayMs; };
-    constexpr Octave octaves[] = {{250, 10}, {500, 8}, {1000, 6}, {2000, 4}, {4000, 4}, {8000, 4}, {14000, 4}};
+    struct Octave { double centre, earlyMs, lateMs; };
+    constexpr Octave octaves[] = {{63, 8, 60},  {125, 5, 25}, {250, 4, 10}, {500, 4, 8},
+                                  {1000, 4, 6}, {2000, 4, 4}, {4000, 4, 4}, {8000, 4, 4}, {14000, 4, 4}};
     // Less clear than this, and the loudest moment may be noise.
     constexpr double clearEnough = 15.0;
 
@@ -80,7 +82,7 @@ bool lostSound(const SweepResult &result, int rate) {
         spectrum[i] = result.impulse[qsizetype(i)];
     fft(spectrum, false);
 
-    std::vector<std::pair<double, double>> arrivals; // ms, leeway
+    std::vector<std::pair<double, Octave>> arrivals; // ms, low notes first
     for (const Octave &octave : octaves) {
         double signalSum = 0.0, noiseSum = 0.0;
         const int to = std::min(int(octave.centre * M_SQRT2 * kPowerSize / rate), int(heard.size()) - 1);
@@ -102,11 +104,15 @@ bool lostSound(const SweepResult &result, int rate) {
         const auto loudest = std::max_element(band.begin(), band.end(), [](const Complex &a, const Complex &b) {
             return std::norm(a) < std::norm(b);
         });
-        arrivals.push_back({1000.0 * double(loudest - band.begin()) / rate, octave.leewayMs});
+        arrivals.push_back({1000.0 * double(loudest - band.begin()) / rate, octave});
     }
-    for (const auto &one : arrivals) {
-        for (const auto &other : arrivals) {
-            if (std::abs(one.first - other.first) > std::max(one.second, other.second))
+    for (size_t low = 0; low < arrivals.size(); ++low) {
+        for (size_t high = low + 1; high < arrivals.size(); ++high) {
+            // Only the high ones arrive sharply enough to compare with.
+            if (arrivals[high].second.centre < 2000)
+                continue;
+            const double late = arrivals[low].first - arrivals[high].first;
+            if (late > arrivals[low].second.lateMs || -late > arrivals[low].second.earlyMs)
                 return true;
         }
     }

@@ -76,6 +76,13 @@ private slots:
             QVERIFY(!result.ok);
             QVERIFY2(result.error.contains("missing"), qPrintable(result.error));
         }
+        // A silence slipped in, also down in the bass.
+        for (const double when : {0.32, 0.45, 0.6, 0.85}) {
+            QVector<float> broken = recording;
+            broken.insert(lead + int(when * sweep.size()), 512, 0.0f);
+            broken.resize(recording.size());
+            QVERIFY2(!analyseSweep(broken, lead, spec).ok, qPrintable(QString::number(when)));
+        }
     }
     void initTestCase();
 
