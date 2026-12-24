@@ -118,8 +118,10 @@ jobs:
         env:
           RECURVE_APO: C:\apo
           RECURVE_CABLE: 1
+          RECURVE_RECORDINGS: ${{ github.workspace }}\recordings
           QT_FORCE_STDERR_LOGGING: 1
         run: |
+          New-Item -ItemType Directory -Force recordings | Out-Null
           $failed = $false
           foreach ($suite in 'correction_tests', 'window_tests', 'windows_tests') {
             if ($suite -eq 'window_tests') { $env:QT_QPA_PLATFORM = 'offscreen' } else { $env:QT_QPA_PLATFORM = '' }
@@ -175,8 +177,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshot
-          path: screenshot.png
+          name: test-output
+          path: |
+            screenshot.png
+            recordings
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7

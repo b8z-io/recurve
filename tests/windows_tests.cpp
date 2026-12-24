@@ -192,7 +192,7 @@ void WindowsTests::sweepsThroughWasapi_data() {
     // The microphone is taken from its first channel, so the right speaker
     // must not be heard: that is what proves the channels are not mixed up.
     // More than once: lost stretches come and go.
-    for (const char *name : {"left", "left again", "left once more"})
+    for (const char *name : {"left", "left again", "left once more", "left 4", "left 5", "left 6"})
         QTest::newRow(name) << int(SweepRecorder::Channel::Left);
     QTest::newRow("right") << int(SweepRecorder::Channel::Right);
 }
@@ -230,6 +230,11 @@ void WindowsTests::sweepsThroughWasapi() {
             return;
         }
         result = analyseSweep(recording, finished[0][1].toInt(), spec);
+        // Kept for a look when something is wrong with it.
+        const QString folder = qEnvironmentVariable("RECURVE_RECORDINGS");
+        if (!folder.isEmpty())
+            put(QStringLiteral("%1/%2-%3.f32").arg(folder, QString(QTest::currentDataTag()).replace(' ', '-')).arg(attempt),
+                QByteArray(reinterpret_cast<const char *>(recording.constData()), recording.size() * qsizetype(sizeof(float))));
         if (!result.ok) {
             qInfo().noquote() << "refused:" << result.error;
             QVERIFY2(result.error.contains("missing"), qPrintable(result.error));
