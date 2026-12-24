@@ -51,6 +51,8 @@ private slots:
     void leavesNullsAlone();
     void doesNotBoostBelowTheSpeakers();
     void refusesNoisyBass();
+    void toleratesNoiseAtTheVeryBottom();
+    void usesNoNarrowBandsHigherUp();
     void averagesPositions();
     void hearsAQuietSweepOverRumble();
 };
@@ -165,6 +167,27 @@ void CorrectionTests::refusesNoisyBass() {
     QVERIFY(correctRoom(measured, {}).error.contains("bass"));
     QVERIFY(!correctRoom(room({}, 0.0), {}).ok);
     QVERIFY(!correctRoom({}, {}).ok);
+}
+
+void CorrectionTests::toleratesNoiseAtTheVeryBottom() {
+    Response measured = room({band(BandType::Peaking, 60, 8, 4)});
+    for (ResponsePoint &point : measured) {
+        if (point.freq < 28) {
+            point.clearDb = 1.0;
+            point.db -= 6.0;
+        }
+    }
+    const Correction correction = correctRoom(measured, {});
+    QVERIFY2(correction.ok, qPrintable(correction.error));
+    QVERIFY(correction.lowestHz > 25 && correction.lowestHz < 29);
+}
+
+void CorrectionTests::usesNoNarrowBandsHigherUp() {
+    const Response measured = room({band(BandType::Peaking, 350, 8, 12), band(BandType::Peaking, 45, 8, 7)});
+    const Correction correction = correctRoom(measured, {});
+    QVERIFY(correction.ok);
+    for (const Band &fitted : correction.bands)
+        QVERIFY(fitted.freq < 200 || fitted.q <= 5.3);
 }
 
 void CorrectionTests::averagesPositions() {

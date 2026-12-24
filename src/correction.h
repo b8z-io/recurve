@@ -51,7 +51,7 @@ struct CorrectionSettings {
     Target target;
     // Measured peaks and dips are corrected up to here. Above it the treble is
     // left as the speakers make it: never cut.
-    double highestHz = 400.0;
+    double highestHz = 500.0;
     // A high shelf on top of the correction, for whoever wants more treble.
     double trebleDb = 0.0;
     double trebleHz = 4000.0;

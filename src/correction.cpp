@@ -67,10 +67,16 @@ struct Limits {
     double fromHz, toHz, boostDb, cutDb;
 };
 
+// Narrow cuts only hold where the wavelength is long. Higher up they fit one
+// position of the microphone and miss a head that moves.
+double narrowestCut(double freq) {
+    return freq <= 100.0 ? kMaxCutQ : kMaxCutQ * std::pow(100.0 / freq, 0.6);
+}
+
 void keepWithin(Band &band, const Limits &limits) {
     band.freq = std::clamp(band.freq, limits.fromHz, limits.toHz);
     band.gain = std::clamp(band.gain, -limits.cutDb, limits.boostDb);
-    band.q = std::clamp(band.q, kMinQ, band.gain > 0 ? kMaxBoostQ : kMaxCutQ);
+    band.q = std::clamp(band.q, kMinQ, band.gain > 0 ? kMaxBoostQ : narrowestCut(band.freq));
 }
 
 // Coordinate search: nudge one number at a time, keep what helps, and take
@@ -240,6 +246,13 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
         }
     }
 
+    // Nor is anything boosted that was never heard above the noise.
+    for (int i = 0; i < measured.size() - 1 && measured[i].freq < 100.0; ++i) {
+        if (measured[i].clearDb >= kTrustedDb)
+            break;
+        result.lowestHz = std::max(result.lowestHz, measured[i + 1].freq);
+    }
+
     const double highest = std::clamp(settings.highestHz, 100.0, kHighHz);
     QVector<Goal> goals;
     int trusted = 0, inRange = 0;
@@ -260,17 +273,19 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
                 goal.db = std::clamp(wanted - octave[i], 0.0, goal.db);
             goal.db = std::min(goal.db, std::max(shape, 0.0) + kMostFillDb);
             goal.db = std::clamp(goal.db, -settings.maxCutDb, settings.maxBoostDb);
+            if (point.freq >= result.lowestHz)
+                ++inRange;
             if (point.freq < result.lowestHz)
-                goal.db = std::min(goal.db, 0.0);
-            ++inRange;
-            if (point.clearDb < kTrustedDb)
+                // Hold it still, but only loosely: noise may not steer the fit.
+                goal = {point.freq, point.clearDb < kTrustedDb ? 0.0 : std::min(goal.db, 0.0), 0.3};
+            else if (point.clearDb < kTrustedDb)
                 goal.weight = 0.0;
             else
                 ++trusted;
         }
         goals.append(goal);
     }
-    if (trusted * 3 < inRange * 2) {
+    if (result.lowestHz > 80.0 || trusted * 3 < inRange * 2) {
         result.error = tr("The bass is lost in the room's noise. Turn the sweep up and try again.");
         return result;
     }
