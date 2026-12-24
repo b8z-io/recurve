@@ -2,9 +2,11 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-mkdir -p "$ROOT/build/tests"
-cd "$ROOT/build/tests"
 
-qmake6 "$ROOT/tests/recurve_tests.pro"
-make -j"$(nproc)"
-QT_QPA_PLATFORM=offscreen ./recurve_tests
+for suite in recurve_tests rew_tests window_tests; do
+    mkdir -p "$ROOT/build/suites/$suite"
+    cd "$ROOT/build/suites/$suite"
+    qmake6 "$ROOT/tests/$suite.pro"
+    make -j"$(nproc)"
+    QT_QPA_PLATFORM=offscreen "./$suite"
+done

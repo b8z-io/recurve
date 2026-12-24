@@ -4,6 +4,12 @@
 #include <QJsonObject>
 #include <QString>
 
+// How many bands the sink has, see pkgbuild/60-recurve.conf.
+inline constexpr int kMaxBands = 16;
+
+// A shelf at slope 1. REW's plain LS and HS filters are this, and say no Q.
+inline constexpr double kShelfQ = 0.70710678118654752;
+
 enum class BandType { Peaking, LowShelf, HighShelf };
 
 struct Band {

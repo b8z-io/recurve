@@ -19,6 +19,8 @@ glitches while you drag a value.
 - **Imports REW directly**: *Export filter settings as text* (and AutoEQ's
   `ParametricEQ.txt`, and `Biquad`-style config lines). Shelf slope `S` is
   converted to Q the way REW means it.
+- **Reads a running REW**: *From REW…* lists what REW has measured and imports
+  the EQ filters of the one you pick, no file in between.
 - **Preamp** from the file is applied, so a boost-heavy correction cannot
   clip before it reaches your DAC.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
@@ -128,6 +130,15 @@ takes about twenty minutes.
 Drag the file onto Recurve, or press `I`. Bands, frequencies, gains, Q and the
 preamp come across, and the curve on screen is the curve that is running.
 
+Or skip the file: with REW 5.40 or later, press `W` (*From REW…*), pick the
+measurement and **Import**. Recurve starts REW with its API on, or connects to
+one that is already running with the API enabled in its preferences. REW's API
+reports no preamp, so Recurve sets one that keeps the curve at or below 0 dB.
+
+On Arch, REW 5.40 is `roomeqwizard-beta` in the AUR, for x86_64 and aarch64, and
+it runs on Java 17 (`jre17-openjdk`). REW is free but closed source and may not
+be redistributed, so Recurve does not include it.
+
 If the export has no preamp line, lower **Preamp** until the highest point of
 the curve sits at or below 0 dB — that is what stops a boost clipping before it
 reaches the DAC. `Ctrl+S` keeps the result as a preset.
@@ -142,6 +153,7 @@ on it; **Flat** clears everything.
 | --- | --- |
 | `Space` | Bypass on and off |
 | `I` | Import REW filters |
+| `W` | Take filters from a running REW |
 | `Ctrl+S` | Save the current bands as a preset |
 | `R` | Reset flat |
 | `E` | Install/restart the audio engine |
@@ -196,7 +208,8 @@ bar widget is separate: `omarchy plugin remove b8z-io.recurve`.
 
 ```sh
 ./bin/build      # qmake6 + make, into build/recurve
-./bin/test       # biquad, REW parser and preset tests, offscreen
+./bin/test       # biquad, REW, preset and window tests, offscreen
+RECURVE_REW_LIVE=/usr/bin/roomeqwizard-beta ./bin/test   # also against a real REW
 ./bin/install    # package and install
 ```
 

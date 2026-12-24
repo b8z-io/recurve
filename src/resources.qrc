@@ -4,6 +4,7 @@
         <file>BandRow.qml</file>
         <file>Curve.qml</file>
         <file>NumberField.qml</file>
+        <file>RewPopup.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="engine/60-recurve.conf">../pkgbuild/60-recurve.conf</file>
         <file alias="presets/rew-harman-13-sep.json">../presets/rew-harman-13-sep.json</file>

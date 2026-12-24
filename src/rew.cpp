@@ -117,7 +117,7 @@ RewResult parseRewText(const QString &text) {
         else if (sMatch.hasMatch())
             band.q = slopeToQ(number(sMatch.captured(1)), band.gain);
         else
-            band.q = 1.0;
+            band.q = band.type == BandType::Peaking ? 1.0 : kShelfQ;
 
         if (band.freq <= 0) {
             ++result.unsupported;

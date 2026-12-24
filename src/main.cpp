@@ -11,6 +11,7 @@
 
 #include "backend.h"
 #include "filepicker.h"
+#include "rewsession.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -52,10 +53,15 @@ int main(int argc, char *argv[]) {
         return app.exec();
     }
 
+    RewSession rew;
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     QObject::connect(&picker, &FilePicker::picked, &backend, &Backend::importFile);
     QObject::connect(&picker, &FilePicker::failed, &backend, &Backend::note);
+    QObject::connect(&rew, &RewSession::filtersReady, &backend, &Backend::adoptRewFilters);
+    QObject::connect(&rew, &RewSession::failed, &backend, &Backend::note);
+    engine.rootContext()->setContextProperty("rew", &rew);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

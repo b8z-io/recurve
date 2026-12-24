@@ -19,7 +19,7 @@
 
 namespace {
 
-constexpr int kBandCount = 16;
+constexpr int kBandCount = kMaxBands;
 constexpr double kMinFreq = 10.0;
 constexpr double kMaxFreq = 20000.0;
 constexpr double kMinQ = 0.10;
@@ -354,6 +354,15 @@ bool Backend::importText(const QString &text, const QString &name) {
     showMessage(warning);
     emit imported(name, warning);
     return true;
+}
+
+void Backend::adoptRewFilters(const QString &name, const RewResult &result) {
+    adoptBands(result.bands, name, result.preamp, result.hasPreamp);
+    QStringList notes{tr("Imported %1 filters.").arg(result.bands.size())};
+    if (result.preamp < 0.0)
+        notes.append(tr("Preamp set to %1 dB so boosts cannot clip.").arg(result.preamp, 0, 'f', 1));
+    showMessage((notes + result.warnings).join(' '));
+    emit imported(name, m_message);
 }
 
 bool Backend::loadPreset(const QString &name) {

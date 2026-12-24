@@ -7,6 +7,8 @@ arch=('aarch64' 'x86_64')
 url="https://github.com/b8z-io/recurve"
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'pipewire' 'xdg-desktop-portal')
+optdepends=('roomeqwizard-beta: take filters straight from REW (AUR)'
+            'jre17-openjdk: the Java version REW 5.40 runs on')
 makedepends=('base-devel' 'pkgconf')
 conflicts=('eqomarchy')
 replaces=('eqomarchy')

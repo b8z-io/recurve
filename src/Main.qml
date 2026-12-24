@@ -27,6 +27,7 @@ ApplicationWindow {
 
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.bypass = !backend.bypass }
     Shortcut { sequence: "I"; context: Qt.ApplicationShortcut; onActivated: picker.open(qsTr("Import REW filters")) }
+    Shortcut { sequence: "W"; context: Qt.ApplicationShortcut; onActivated: rewPopup.open() }
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: savePopup.open() }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
@@ -39,6 +40,7 @@ ApplicationWindow {
         onActivated: {
             win.helpVisible = false
             savePopup.close()
+            rewPopup.close()
         }
     }
 
@@ -292,6 +294,12 @@ ApplicationWindow {
                     onClicked: picker.open(qsTr("Import REW filters"))
                 }
                 Button {
+                    text: qsTr("From REW…")
+                    onClicked: rewPopup.open()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Take filters straight from a running Room EQ Wizard")
+                }
+                Button {
                     text: qsTr("Flat")
                     onClicked: backend.resetFlat()
                 }
@@ -423,6 +431,8 @@ ApplicationWindow {
         }
     }
 
+    RewPopup { id: rewPopup }
+
     Popup {
         id: outputPopup
         parent: Overlay.overlay
@@ -524,6 +534,7 @@ ApplicationWindow {
                     model: [
                         [qsTr("Space"), qsTr("Bypass on and off")],
                         [qsTr("I"), qsTr("Import REW filters")],
+                        [qsTr("W"), qsTr("Take filters from a running REW")],
                         [qsTr("Ctrl+S"), qsTr("Save the current bands as a preset")],
                         [qsTr("R"), qsTr("Reset flat")],
                         [qsTr("E"), qsTr("Set up the audio engine")],

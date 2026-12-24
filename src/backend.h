@@ -4,6 +4,7 @@
 
 #include "band.h"
 #include "presets.h"
+#include "rew.h"
 
 #include <QAbstractListModel>
 #include <QObject>
@@ -93,6 +94,8 @@ public:
 
     Q_INVOKABLE bool importFile(const QUrl &url);
     Q_INVOKABLE bool importText(const QString &text, const QString &name);
+    // Filters read from a running REW, already trimmed to what the sink holds.
+    void adoptRewFilters(const QString &name, const RewResult &result);
     Q_INVOKABLE bool loadPreset(const QString &name);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE bool deletePreset(const QString &name);
