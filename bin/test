@@ -3,7 +3,7 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-SUITES="recurve_tests rew_tests sweep_tests window_tests"
+SUITES="correction_tests recurve_tests rew_tests sweep_tests window_tests"
 
 for suite in $SUITES; do
     mkdir -p "$ROOT/build/suites/$suite"

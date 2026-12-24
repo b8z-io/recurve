@@ -9,6 +9,7 @@ TEMPLATE = app
 HEADERS += \
     $$PWD/src/backend.h \
     $$PWD/src/band.h \
+    $$PWD/src/correction.h \
     $$PWD/src/dsp.h \
     $$PWD/src/engine.h \
     $$PWD/src/filepicker.h \
@@ -24,6 +25,7 @@ HEADERS += \
 SOURCES += \
     $$PWD/src/main.cpp \
     $$PWD/src/backend.cpp \
+    $$PWD/src/correction.cpp \
     $$PWD/src/dsp.cpp \
     $$PWD/src/engine.cpp \
     $$PWD/src/filepicker.cpp \

@@ -15,8 +15,11 @@ constexpr double kFadeIn = 0.05;
 constexpr double kFadeOut = 0.01;
 constexpr int kImpulseLength = 131072;
 constexpr int kBeforePeak = 4800;
+// The direct sound arrives within this; later "peaks" are noise.
+constexpr double kLatestArrival = 0.5;
+constexpr double kNoiseOffsetSeconds = 1.1;
 // Below this the sweep is not usefully above the room's own noise.
-constexpr double kMinSnrDb = 10.0;
+constexpr double kMinClearDb = 10.0;
 
 double toDb(double value) { return 20.0 * std::log10(std::max(value, 1e-10)); }
 
@@ -100,10 +103,6 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
         result.error = tr("The microphone recorded silence. Is it muted or unplugged?");
         return result;
     }
-    if (result.snrDb() < kMinSnrDb) {
-        result.error = tr("The sweep is barely louder than the room. Turn it up, or quieten the room.");
-        return result;
-    }
 
     size_t size = 1;
     while (size < size_t(recording.size() + sweep.size()))
@@ -127,9 +126,9 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
     fft(recorded, true);
 
     // Harmonic distortion lands before the direct sound and wraps to the far
-    // end, so the biggest peak in the first half is the direct sound.
+    // end, out of the way of this search.
     size_t peak = 0;
-    for (size_t i = 0; i < size / 2; ++i) {
+    for (size_t i = 0; i < std::min(size / 2, size_t(kLatestArrival * spec.rate)); ++i) {
         if (std::abs(recorded[i].real()) > std::abs(recorded[peak].real()))
             peak = i;
     }
@@ -137,8 +136,50 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
     for (int i = 0; i < kImpulseLength; ++i)
         result.impulse[i] = float(recorded[(peak + size - kBeforePeak + size_t(i)) % size].real());
     result.peakIndex = kBeforePeak;
+    const int tail = recording.size() - lead - sweep.size() - int(peak);
+    result.noiseOffset = std::clamp(tail - int(kWindowSeconds * spec.rate), 0,
+                                    int(kNoiseOffsetSeconds * spec.rate));
+
+    const QVector<double> heard = impulsePower(result, spec.rate);
+    const QVector<double> noise = impulsePower(result, spec.rate, result.noiseOffset);
+    std::vector<double> clear;
+    for (double freq = 100.0; freq <= 10000.0; freq *= std::pow(2.0, 1.0 / 3.0)) {
+        const int from = int(freq * std::pow(2.0, -1.0 / 6.0) * kPowerSize / spec.rate);
+        const int to = int(freq * std::pow(2.0, 1.0 / 6.0) * kPowerSize / spec.rate);
+        double signalSum = 0.0, noiseSum = 0.0;
+        for (int i = from; i <= to; ++i) {
+            signalSum += heard[i];
+            noiseSum += noise[i];
+        }
+        clear.push_back(0.5 * (toDb(signalSum) - toDb(noiseSum)));
+    }
+    std::nth_element(clear.begin(), clear.begin() + clear.size() / 2, clear.end());
+    result.clearDb = clear[clear.size() / 2];
+    if (result.clearDb < kMinClearDb) {
+        result.impulse.clear();
+        result.error = tr("The sweep is barely louder than the room. Turn it up, or quieten the room.");
+        return result;
+    }
     result.ok = true;
     return result;
+}
+
+QVector<double> impulsePower(const SweepResult &result, int rate, int offset) {
+    const int before = rate / 200; // the 5 ms that lead up to the direct sound
+    const int length = int(kWindowSeconds * rate);
+    const int fade = length / 4;
+    const int start = result.peakIndex - before + offset;
+    std::vector<Complex> x(kPowerSize);
+    for (int i = 0; i < length && start + i < result.impulse.size(); ++i) {
+        const int left = length - i;
+        const double gain = left < fade ? 0.5 - 0.5 * std::cos(M_PI * left / fade) : 1.0;
+        x[size_t(i)] = gain * result.impulse[start + i];
+    }
+    fft(x, false);
+    QVector<double> power(kPowerSize / 2);
+    for (int i = 0; i < power.size(); ++i)
+        power[i] = std::norm(x[size_t(i)]);
+    return power;
 }
 
 double impulseMagnitudeDb(const QVector<float> &impulse, int rate, double freq) {

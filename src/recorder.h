@@ -27,7 +27,7 @@ public:
     // Nothing louder than this is ever played, whatever is asked for.
     static constexpr float kLoudest = 0.5f; // -6 dBFS
     static constexpr double kLeadSeconds = 0.5;
-    static constexpr double kTailSeconds = 1.5;
+    static constexpr double kTailSeconds = 2.0; // arrival, decay, then a stretch of noise
 
     explicit SweepRecorder(QObject *parent = nullptr);
     ~SweepRecorder() override;

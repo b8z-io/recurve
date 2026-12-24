@@ -23,14 +23,27 @@ struct SweepResult {
     // returns exactly what was played.
     QVector<float> impulse;
     int peakIndex = 0;
+    // Samples after the direct sound where only noise is left: past the room's
+    // decay, before the end of the recording.
+    int noiseOffset = 0;
     double peakDb = -200.0;   // highest recorded sample, dBFS
     double signalDb = -200.0; // RMS while the sweep played
     double noiseDb = -200.0;  // RMS of the silence before it
     double snrDb() const { return signalDb - noiseDb; }
+    // How far the sweep stands above the noise at a typical frequency between
+    // 100 Hz and 10 kHz. Rumble below that can drown snrDb() of a good sweep.
+    double clearDb = -200.0;
 };
 
 // recording starts with `lead` samples of silence, recorded before the sweep.
 SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepSpec &spec);
+
+// The part of an impulse response used for the room's curve, faded at its end.
+inline constexpr double kWindowSeconds = 0.4;
+// Power in each bin, rate / kPowerSize hertz apart, of the window that starts
+// `offset` samples after the direct sound.
+inline constexpr int kPowerSize = 65536;
+QVector<double> impulsePower(const SweepResult &result, int rate, int offset = 0);
 
 // Level of an impulse response at one frequency, in dB.
 double impulseMagnitudeDb(const QVector<float> &impulse, int rate, double freq);
