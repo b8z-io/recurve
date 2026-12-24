@@ -6,7 +6,8 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
     width: 1020
-    height: 840
+    // Room for a title bar and a taskbar on small screens.
+    height: Math.max(minimumHeight, Math.min(840, Screen.desktopAvailableHeight - 40))
     minimumWidth: 860
     minimumHeight: 600
     visible: true
@@ -610,7 +611,7 @@ ApplicationWindow {
                         [qsTr("D"), qsTr("Make Recurve the default output")],
                         [qsTr("?"), qsTr("This list")],
                         [qsTr("Q"), qsTr("Quit")]
-                    ]
+                    ].filter(row => Qt.platform.os === "linux" || row[0] !== qsTr("D"))
 
                     RowLayout {
                         Layout.fillWidth: true

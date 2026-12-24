@@ -70,7 +70,9 @@ bool lostSound(const SweepResult &result, int rate) {
     // Less clear than this, and the loudest moment may be noise.
     constexpr double clearEnough = 15.0;
 
-    const QVector<double> heard = impulsePower(result, rate);
+    // From well before the direct sound: that is where the other notes land
+    // when the loudest came after the gap.
+    const QVector<double> heard = impulsePower(result, rate, -kBeforePeak / 2);
     const QVector<double> noise = impulsePower(result, rate, result.noiseOffset);
     const size_t size = size_t(result.impulse.size());
     std::vector<Complex> spectrum(size);

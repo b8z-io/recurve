@@ -59,6 +59,34 @@ Open **Recurve** from the launcher (`Super + Space`). Press **Use Recurve**
 (or `D`) so everything plays through the equalizer, then `M` to measure your
 room.
 
+## Windows 10 and 11 (preview)
+
+On Windows, Recurve plays its correction through
+[Equalizer APO](https://sourceforge.net/projects/equalizerapo/), a free engine
+that runs inside Windows' own audio. The installer brings both.
+
+1. Run `Recurve-…-Setup.exe`. Windows may say it does not know the publisher:
+   choose **More info**, then **Run anyway**.
+2. Equalizer APO's installer opens next. When it shows a list of devices, tick
+   the output you listen to (your DAC) and press **OK**.
+3. Restart Windows, open **Recurve** and press **Use Recurve**.
+
+Measuring works as described below. Sweeps go straight to the DAC, past the
+correction, at the volume Windows is set to. If Windows blocks the microphone,
+allow desktop apps under *Settings → Privacy → Microphone*.
+
+- Programs that take the DAC for themselves (ASIO, or exclusive mode in some
+  music players) also bypass the correction.
+- If Equalizer APO was already in use, by you or by Peace, Recurve asks first
+  and keeps a copy of the old settings.
+- Bluetooth outputs can be corrected but not measured.
+- Uninstalling Recurve stops its correction. Equalizer APO stays, and has its
+  own uninstaller.
+- 64-bit Intel and AMD PCs only.
+
+There is no bar widget or tray icon on Windows. The correction keeps playing
+with the window closed.
+
 ## Boot and the bar
 
 Two pieces keep it out of your way:
