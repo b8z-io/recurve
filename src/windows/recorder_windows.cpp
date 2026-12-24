@@ -101,6 +101,13 @@ struct WasapiRun : SweepRecorder::Run {
     UINT32 outputFrames = 0;
     float volume = 1.0f;
 
+    // For diagnosis: RECURVE_SWEEP_LOG prints how a run went.
+    const bool logging = qEnvironmentVariableIsSet("RECURVE_SWEEP_LOG");
+    bool sharedInput = qEnvironmentVariableIsSet("RECURVE_SHARED_MIC");
+    int dry = 0, breaks = 0;
+    double longestNap = 0.0;
+    UINT32 fewestWaiting = 0xffffffff;
+
     ~WasapiRun() override {
         quit.store(true);
         if (thread.joinable())
@@ -199,7 +206,7 @@ struct WasapiRun : SweepRecorder::Run {
         error = client(devices.Get(), request.source, microphone, input);
         if (FAILED(error))
             return explain(error, false);
-        error = direct(microphone.Get(), input, {2, 1}, &inputFormat);
+        error = sharedInput ? AUDCLNT_E_UNSUPPORTED_FORMAT : direct(microphone.Get(), input, {2, 1}, &inputFormat);
         if (FAILED(error) && error != E_ACCESSDENIED && error != AUDCLNT_E_DEVICE_IN_USE) {
             // Not directly, then through Windows, with its voice effects off.
             error = client(devices.Get(), request.source, microphone, input);
@@ -257,7 +264,9 @@ struct WasapiRun : SweepRecorder::Run {
             return error;
         const int before = playedCount.load();
         if (waiting == 0 && before > 0 && before < soundSize)
-            return S_FALSE; // ran dry mid-sweep
+            ++dry; // ran dry mid-sweep
+        if (before > 0 && before < soundSize)
+            fewestWaiting = std::min(fewestWaiting, waiting);
         const UINT32 room = outputFrames - waiting;
         BYTE *data = nullptr;
         if (room == 0)
@@ -273,7 +282,7 @@ struct WasapiRun : SweepRecorder::Run {
         return render->ReleaseBuffer(room, 0);
     }
 
-    HRESULT drain(bool *broken) {
+    HRESULT drain() {
         UINT32 next = 0;
         HRESULT error = captured->GetNextPacketSize(&next);
         while (SUCCEEDED(error) && next > 0) {
@@ -285,7 +294,7 @@ struct WasapiRun : SweepRecorder::Run {
                 return error;
             // The first packet is always marked as a break.
             if ((flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) && capturedCount.load() > 0)
-                *broken = true;
+                ++breaks;
             const bool silent = flags & AUDCLNT_BUFFERFLAGS_SILENT;
             const int stride = inputFormat.wave.Format.nBlockAlign;
             // One capsule: its first channel.
@@ -304,15 +313,15 @@ struct WasapiRun : SweepRecorder::Run {
             error = input->Start();
         if (SUCCEEDED(error))
             error = output->Start();
-        bool broken = false;
+        QElapsedTimer round;
         while (SUCCEEDED(error) && !quit.load() && !silenced.load() && capturedCount.load() < recordingSize) {
+            round.start();
             Sleep(kNap);
-            error = drain(&broken);
+            longestNap = std::max(longestNap, round.nsecsElapsed() / 1e6);
+            error = drain();
             if (SUCCEEDED(error))
                 error = fill();
-            if (error == S_FALSE)
-                broken = true;
-            if (broken)
+            if ((dry > 0 || breaks > 0) && !logging)
                 break;
         }
         // Stop, not drain: this is silent at once.
@@ -323,7 +332,15 @@ struct WasapiRun : SweepRecorder::Run {
             AvRevertMmThreadCharacteristics(priority);
         if (FAILED(error))
             giveUp(SweepRecorder::tr("Stopped: the output or the microphone is not available."));
-        else if (broken)
+        if (logging) {
+            UINT32 inputFrames = 0;
+            input->GetBufferSize(&inputFrames);
+            qInfo("sweep: out %d bit%s %u frames, in %d bit %d ch%s %u frames; ran dry %d, breaks %d, longest nap %.1f ms, "
+                  "least waiting %u",
+                  outputFormat.bytes * 8, outputFormat.isFloat ? " float" : "", outputFrames, inputFormat.bytes * 8,
+                  inputFormat.wave.Format.nChannels, sharedInput ? " shared" : "", inputFrames, dry, breaks, longestNap,
+                  fewestWaiting);
+        } else if (SUCCEEDED(error) && (dry > 0 || breaks > 0))
             giveUp(SweepRecorder::tr("The sound broke up during the sweep. Close other programs and try again."));
     }
 };

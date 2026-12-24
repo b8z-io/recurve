@@ -48,6 +48,7 @@ private slots:
     void takesOverTheSampleSettings();
     void asksBeforeTouchingOtherSettings();
     void eachSpeakerGetsItsOwnCurve();
+    void probe();
     void sweepsThroughWasapi_data();
     void sweepsThroughWasapi();
     void stopsAtOnce();
@@ -185,6 +186,56 @@ bool WindowsTests::cable(QString *output, QString *input) {
             *input = device.toMap().value("name").toString();
     }
     return !output->isEmpty() && !input->isEmpty();
+}
+
+// Where the recording departs from what was played.
+void WindowsTests::probe() {
+    QString output, input;
+    if (!cable(&output, &input))
+        QSKIP("Needs a virtual cable");
+    qputenv("RECURVE_SWEEP_LOG", "1");
+    for (int round = 0; round < 6; ++round) {
+        if (round % 2)
+            qputenv("RECURVE_SHARED_MIC", "1");
+        else
+            qunsetenv("RECURVE_SHARED_MIC");
+        SweepSpec spec;
+        spec.seconds = 2.0;
+        const QVector<float> sound = makeSweep(spec);
+        SweepRecorder recorder;
+        QSignalSpy finished(&recorder, &SweepRecorder::finished), failed(&recorder, &SweepRecorder::failed);
+        recorder.start({output, input, SweepRecorder::Channel::Left, spec.rate, sound});
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() + failed.size() == 1, 20000);
+        if (!failed.isEmpty()) {
+            qInfo().noquote() << failed[0][0].toString();
+            continue;
+        }
+        const auto heard = finished[0][0].value<QVector<float>>();
+        // Follow the delay in steps of 20 ms by correlation.
+        QStringList delays;
+        const int block = 960;
+        for (int at = 9600; at + block < sound.size(); at += 9600) {
+            double best = -1;
+            int where = 0;
+            for (int lag = 0; at + block + lag < heard.size() && lag < 60000; ++lag) {
+                double sum = 0, power = 1e-12, own = 1e-12;
+                for (int i = 0; i < block; i += 1) {
+                    sum += sound[at + i] * heard[at + i + lag];
+                    power += heard[at + i + lag] * heard[at + i + lag];
+                    own += sound[at + i] * sound[at + i];
+                }
+                const double match = sum / std::sqrt(power * own);
+                if (match > best) {
+                    best = match;
+                    where = lag;
+                }
+            }
+            delays << QString("%1(%2)").arg(where).arg(best, 0, 'f', 3);
+        }
+        qInfo().noquote() << "delays" << delays.join(' ');
+    }
+    qunsetenv("RECURVE_SWEEP_LOG");
+    qunsetenv("RECURVE_SHARED_MIC");
 }
 
 void WindowsTests::sweepsThroughWasapi_data() {
