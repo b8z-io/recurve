@@ -176,7 +176,9 @@ bool WindowsTests::cable(QString *output, QString *input) {
     const AudioDevices devices = audioDevices();
     for (const QVariant &device : devices.outputs) {
         qInfo().noquote() << "output" << device.toMap().value("description").toString();
-        if (device.toMap().value("description").toString().contains("VB-Audio"))
+        // Not its 16-channel twin, which loses stretches of sound.
+        const QString name = device.toMap().value("description").toString();
+        if (name.contains("VB-Audio") && !name.contains("16"))
             *output = device.toMap().value("name").toString();
     }
     for (const QVariant &device : devices.microphones) {
