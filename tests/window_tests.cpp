@@ -7,6 +7,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 #include <QtTest>
 
 #include "backend.h"
@@ -227,6 +228,10 @@ void WindowTests::reportsThePeak() {
 
 int main(int argc, char *argv[]) {
     QTemporaryDir home;
+#ifdef Q_OS_WIN
+    // Those variables mean nothing here; this keeps off the real settings.
+    QStandardPaths::setTestModeEnabled(true);
+#endif
     for (const char *name : {"XDG_CONFIG_HOME", "XDG_CACHE_HOME"})
         qputenv(name, home.path().toUtf8());
     for (const char *name : {"PIPEWIRE_RUNTIME_DIR", "PULSE_RUNTIME_PATH"})

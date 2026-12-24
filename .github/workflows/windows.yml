@@ -157,6 +157,8 @@ jobs:
         run: |
           # Equalizer APO counts as installed here, so its installer stays shut.
           Start-Process -Wait "out\Recurve-$env:VERSION-Setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          $left = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter state.json -ErrorAction SilentlyContinue | Where-Object FullName -Match 'recurve' | Where-Object FullName -NotMatch 'qttest'
+          if ($left) { Write-Error "Settings before the first run: $($left.FullName)"; exit 1 }
           $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
           $env:QT_QUICK_BACKEND = 'software'
           $env:QT_FORCE_STDERR_LOGGING = '1'
