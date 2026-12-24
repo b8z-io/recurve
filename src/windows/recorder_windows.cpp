@@ -101,12 +101,8 @@ struct WasapiRun : SweepRecorder::Run {
     UINT32 outputFrames = 0;
     float volume = 1.0f;
 
-    // For diagnosis: RECURVE_SWEEP_LOG prints how a run went.
-    const bool logging = qEnvironmentVariableIsSet("RECURVE_SWEEP_LOG");
-    bool sharedInput = qEnvironmentVariableIsSet("RECURVE_SHARED_MIC");
-    int dry = 0, breaks = 0;
-    double longestNap = 0.0;
-    UINT32 fewestWaiting = 0xffffffff;
+    float inputVolume = 1.0f;
+    bool broken = false;
 
     ~WasapiRun() override {
         quit.store(true);
@@ -154,43 +150,58 @@ struct WasapiRun : SweepRecorder::Run {
                                 reinterpret_cast<void **>(result.ReleaseAndGetAddressOf()));
     }
 
+    // What Windows' volume slider does to the sound, unless the device does
+    // it by itself.
+    float slider(IMMDevice *device, bool *muted) {
+        ComPtr<IAudioEndpointVolume> control;
+        BOOL silent = FALSE;
+        DWORD hardware = 0;
+        float db = 0.0f;
+        if (FAILED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                                    reinterpret_cast<void **>(control.GetAddressOf()))))
+            return 1.0f;
+        *muted = SUCCEEDED(control->GetMute(&silent)) && silent;
+        control->QueryHardwareSupport(&hardware);
+        if ((hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME) || FAILED(control->GetMasterVolumeLevel(&db)))
+            return 1.0f;
+        return std::clamp(std::pow(10.0f, db / 20.0f), 1e-4f, 1.0f);
+    }
+
     // Exclusive, in the first of these formats the device takes.
-    HRESULT direct(IMMDevice *device, ComPtr<IAudioClient> &audio, const QVector<int> &channels, Format *chosen) {
+    HRESULT direct(IMMDevice *device, ComPtr<IAudioClient> &audio, Format *chosen) {
         struct Kind { int container, valid; bool isFloat; };
-        for (const int count : channels) {
-            for (const Kind kind : {Kind{32, 32, false}, Kind{32, 24, false}, Kind{24, 24, false}, Kind{16, 16, false},
-                                    Kind{32, 32, true}}) {
-                Format format = makeFormat(request.rate, count, kind.container, kind.valid, kind.isFloat);
-                const auto *wave = reinterpret_cast<const WAVEFORMATEX *>(&format.wave);
-                const HRESULT fits = audio->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, wave, nullptr);
-                if (fits == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED || fits == AUDCLNT_E_DEVICE_IN_USE || fits == E_ACCESSDENIED)
-                    return fits;
-                if (fits != S_OK)
-                    continue;
-                REFERENCE_TIME usual = 0, least = 0;
-                audio->GetDevicePeriod(&usual, &least);
-                HRESULT opened = audio->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, kBuffer, usual, wave, nullptr);
-                if (opened == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
-                    // It says what would be aligned; ask for that, afresh.
-                    UINT32 frames = 0;
-                    audio->GetBufferSize(&frames);
-                    const auto aligned = REFERENCE_TIME(1e7 * frames / request.rate + 0.5);
-                    if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                                                reinterpret_cast<void **>(audio.ReleaseAndGetAddressOf()))))
-                        return opened;
-                    opened = audio->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, aligned, usual, wave, nullptr);
-                }
-                if (SUCCEEDED(opened)) {
-                    *chosen = format;
-                    return opened;
-                }
-                if (opened == AUDCLNT_E_DEVICE_IN_USE || opened == E_ACCESSDENIED)
-                    return opened;
-                // A client that failed to initialise cannot be asked again.
+        for (const Kind kind : {Kind{32, 32, false}, Kind{32, 24, false}, Kind{24, 24, false}, Kind{16, 16, false},
+                                Kind{32, 32, true}}) {
+            Format format = makeFormat(request.rate, 2, kind.container, kind.valid, kind.isFloat);
+            const auto *wave = reinterpret_cast<const WAVEFORMATEX *>(&format.wave);
+            const HRESULT fits = audio->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, wave, nullptr);
+            if (fits == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED || fits == AUDCLNT_E_DEVICE_IN_USE || fits == E_ACCESSDENIED)
+                return fits;
+            if (fits != S_OK)
+                continue;
+            REFERENCE_TIME usual = 0, least = 0;
+            audio->GetDevicePeriod(&usual, &least);
+            HRESULT opened = audio->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, kBuffer, usual, wave, nullptr);
+            if (opened == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
+                // It says what would be aligned; ask for that, afresh.
+                UINT32 frames = 0;
+                audio->GetBufferSize(&frames);
+                const auto aligned = REFERENCE_TIME(1e7 * frames / request.rate + 0.5);
                 if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                                             reinterpret_cast<void **>(audio.ReleaseAndGetAddressOf()))))
                     return opened;
+                opened = audio->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, aligned, usual, wave, nullptr);
             }
+            if (SUCCEEDED(opened)) {
+                *chosen = format;
+                return opened;
+            }
+            if (opened == AUDCLNT_E_DEVICE_IN_USE || opened == E_ACCESSDENIED)
+                return opened;
+            // A client that failed to initialise cannot be asked again.
+            if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                        reinterpret_cast<void **>(audio.ReleaseAndGetAddressOf()))))
+                return opened;
         }
         return AUDCLNT_E_UNSUPPORTED_FORMAT;
     }
@@ -206,27 +217,34 @@ struct WasapiRun : SweepRecorder::Run {
         error = client(devices.Get(), request.source, microphone, input);
         if (FAILED(error))
             return explain(error, false);
-        error = sharedInput ? AUDCLNT_E_UNSUPPORTED_FORMAT : direct(microphone.Get(), input, {2, 1}, &inputFormat);
-        if (FAILED(error) && error != E_ACCESSDENIED && error != AUDCLNT_E_DEVICE_IN_USE) {
-            // Not directly, then through Windows, with its voice effects off.
-            error = client(devices.Get(), request.source, microphone, input);
-            if (FAILED(error))
-                return explain(error, false);
-            ComPtr<IAudioClient2> raw;
-            if (SUCCEEDED(input.As(&raw))) {
+        // Through Windows: in exclusive mode recordings can lose stretches
+        // without a word. Raw keeps its voice effects out, where it can.
+        inputFormat = makeFormat(request.rate, 2, 32, 32, true);
+        for (const bool raw : {true, false}) {
+            ComPtr<IAudioClient2> options;
+            if (raw && SUCCEEDED(input.As(&options))) {
                 AudioClientProperties properties{};
                 properties.cbSize = sizeof(properties);
                 properties.eCategory = AudioCategory_Other;
                 properties.Options = AUDCLNT_STREAMOPTIONS_RAW;
-                raw->SetClientProperties(&properties);
+                options->SetClientProperties(&properties);
             }
-            inputFormat = makeFormat(request.rate, 2, 32, 32, true);
             error = input->Initialize(AUDCLNT_SHAREMODE_SHARED,
                                       AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
                                       kBuffer * 5, 0, reinterpret_cast<const WAVEFORMATEX *>(&inputFormat.wave), nullptr);
+            if (SUCCEEDED(error) || !raw || error == E_ACCESSDENIED || error == AUDCLNT_E_DEVICE_IN_USE)
+                break;
+            const HRESULT again = client(devices.Get(), request.source, microphone, input);
+            if (FAILED(again))
+                return explain(again, false);
         }
         if (FAILED(error))
             return explain(error, false);
+        // Undone, so that an overloaded microphone still shows as one.
+        bool muted = false;
+        inputVolume = slider(microphone.Get(), &muted);
+        if (muted)
+            return SweepRecorder::tr("The microphone is muted.");
         error = input->GetService(IID_PPV_ARGS(&captured));
         if (FAILED(error))
             return explain(error, false);
@@ -234,19 +252,10 @@ struct WasapiRun : SweepRecorder::Run {
         error = client(devices.Get(), request.sink, speaker, output);
         if (FAILED(error))
             return explain(error, true);
-        ComPtr<IAudioEndpointVolume> slider;
-        DWORD hardware = 0;
-        if (SUCCEEDED(speaker->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
-                                        reinterpret_cast<void **>(slider.GetAddressOf())))) {
-            BOOL muted = FALSE;
-            if (SUCCEEDED(slider->GetMute(&muted)) && muted)
-                return SweepRecorder::tr("The output is muted.");
-            slider->QueryHardwareSupport(&hardware);
-            float db = 0.0f;
-            if (!(hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME) && SUCCEEDED(slider->GetMasterVolumeLevel(&db)))
-                volume = std::min(1.0f, std::pow(10.0f, db / 20.0f));
-        }
-        error = direct(speaker.Get(), output, {2}, &outputFormat);
+        volume = slider(speaker.Get(), &muted);
+        if (muted)
+            return SweepRecorder::tr("The output is muted.");
+        error = direct(speaker.Get(), output, &outputFormat);
         if (FAILED(error))
             return explain(error, true);
         error = output->GetBufferSize(&outputFrames);
@@ -264,9 +273,7 @@ struct WasapiRun : SweepRecorder::Run {
             return error;
         const int before = playedCount.load();
         if (waiting == 0 && before > 0 && before < soundSize)
-            ++dry; // ran dry mid-sweep
-        if (before > 0 && before < soundSize)
-            fewestWaiting = std::min(fewestWaiting, waiting);
+            broken = true; // ran dry mid-sweep
         const UINT32 room = outputFrames - waiting;
         BYTE *data = nullptr;
         if (room == 0)
@@ -294,11 +301,11 @@ struct WasapiRun : SweepRecorder::Run {
                 return error;
             // The first packet is always marked as a break.
             if ((flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) && capturedCount.load() > 0)
-                ++breaks;
+                broken = true;
             const bool silent = flags & AUDCLNT_BUFFERFLAGS_SILENT;
             const int stride = inputFormat.wave.Format.nBlockAlign;
             // One capsule: its first channel.
-            capture(int(frames), [&](int i) { return silent ? 0.0f : take(data + size_t(i) * size_t(stride), inputFormat); });
+            capture(int(frames), [&](int i) { return silent ? 0.0f : take(data + size_t(i) * size_t(stride), inputFormat) / inputVolume; });
             captured->ReleaseBuffer(frames);
             error = captured->GetNextPacketSize(&next);
         }
@@ -313,15 +320,12 @@ struct WasapiRun : SweepRecorder::Run {
             error = input->Start();
         if (SUCCEEDED(error))
             error = output->Start();
-        QElapsedTimer round;
         while (SUCCEEDED(error) && !quit.load() && !silenced.load() && capturedCount.load() < recordingSize) {
-            round.start();
             Sleep(kNap);
-            longestNap = std::max(longestNap, round.nsecsElapsed() / 1e6);
             error = drain();
             if (SUCCEEDED(error))
                 error = fill();
-            if ((dry > 0 || breaks > 0) && !logging)
+            if (broken)
                 break;
         }
         // Stop, not drain: this is silent at once.
@@ -332,15 +336,7 @@ struct WasapiRun : SweepRecorder::Run {
             AvRevertMmThreadCharacteristics(priority);
         if (FAILED(error))
             giveUp(SweepRecorder::tr("Stopped: the output or the microphone is not available."));
-        if (logging) {
-            UINT32 inputFrames = 0;
-            input->GetBufferSize(&inputFrames);
-            qInfo("sweep: out %d bit%s %u frames, in %d bit %d ch%s %u frames; ran dry %d, breaks %d, longest nap %.1f ms, "
-                  "least waiting %u",
-                  outputFormat.bytes * 8, outputFormat.isFloat ? " float" : "", outputFrames, inputFormat.bytes * 8,
-                  inputFormat.wave.Format.nChannels, sharedInput ? " shared" : "", inputFrames, dry, breaks, longestNap,
-                  fewestWaiting);
-        } else if (SUCCEEDED(error) && (dry > 0 || breaks > 0))
+        else if (broken)
             giveUp(SweepRecorder::tr("The sound broke up during the sweep. Close other programs and try again."));
     }
 };
