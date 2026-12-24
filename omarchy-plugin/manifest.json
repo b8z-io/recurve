@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "b8z-io.recurve",
   "name": "Recurve",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "author": "b8z-io",
   "license": "MIT",
   "description": "Control Recurve's room correction from the bar: see the audio path, open the window, and send the corrected sound to any output — USB DAC, speakers, HDMI or Bluetooth.",
