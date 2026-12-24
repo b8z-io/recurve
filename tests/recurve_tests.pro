@@ -1,6 +1,6 @@
 QT += core gui dbus testlib
 
-CONFIG += c++17 object_parallel_to_source testcase console
+CONFIG += c++17 testcase console
 TARGET = recurve_tests
 TEMPLATE = app
 

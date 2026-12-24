@@ -3,10 +3,12 @@
 #include "com.h"
 
 #include <initguid.h>
-
-#include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
-#include <propvarutil.h>
+#include <propkeydef.h>
+#include <propsys.h>
+
+// After what defines its macros.
+#include <functiondiscoverykeys_devpkey.h>
 
 namespace {
 

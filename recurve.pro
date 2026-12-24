@@ -1,6 +1,6 @@
 QT += core gui qml quick quickcontrols2 network
 
-CONFIG += c++17 release object_parallel_to_source
+CONFIG += c++17 release
 
 TARGET = recurve
 TEMPLATE = app
