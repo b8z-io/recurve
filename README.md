@@ -1,12 +1,13 @@
 # Recurve
 
-**System-wide parametric room correction for PipeWire, fed straight from Room EQ Wizard.**
+**System-wide parametric room correction for PipeWire. Measures your room itself, or takes filters from Room EQ Wizard.**
 
 ![Recurve](assets/screenshot.png)
 
-Recurve applies the correction you measure in REW to everything the machine
-plays: a PipeWire sink to route audio through, a window to edit the curve, and
-a bar widget to switch it on and off.
+Recurve measures how your speakers sound in your room, works out a correction,
+and applies it to everything the machine plays: a PipeWire sink to route audio
+through, a window to measure and edit the curve, and a bar widget to switch it
+on and off. Filters designed in Room EQ Wizard work too.
 
 It is an independent project, not a fork or port. eqMac does this on macOS with
 Swift and its own audio driver; Recurve is C++/Qt and runs the filters inside
@@ -15,17 +16,19 @@ glitches while you drag a value.
 
 ## What it does
 
-- **16 parametric bands**, each a peak, low shelf or high shelf.
 - **Measures your room**: *Measure…* sweeps each speaker, records a measurement
-  microphone and works out the bands. No other software needed.
-- **Left and right apart**: each speaker can have its own 16 bands.
+  microphone and works out the bands, for a flat or a Harman-style target. No
+  other software needed.
+- **16 parametric bands**, each a peak, low shelf or high shelf.
+- **Left and right apart**: each speaker can have its own 16 bands, or both
+  share one set.
 - **Imports REW directly**: *Export filter settings as text* (and AutoEQ's
   `ParametricEQ.txt`, and `Biquad`-style config lines). Shelf slope `S` is
   converted to Q the way REW means it.
 - **Reads a running REW**: *From REW…* lists what REW has measured and imports
   the EQ filters of the one you pick, no file in between.
-- **Preamp** from the file is applied, so a boost-heavy correction cannot
-  clip before it reaches your DAC.
+- **Preamp** is set for you by a measurement, and read from an imported file, so
+  boosts do not clip before they reach your DAC.
 - **Bass and treble sliders** on top of the correction, and a peak readout that
   warns when the curve could clip.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
@@ -53,7 +56,8 @@ systemctl --user restart pipewire     # the app offers this too, or press E
 ```
 
 Open **Recurve** from the launcher (`Super + Space`). Press **Use Recurve**
-(or `D`) so everything plays through the equalizer.
+(or `D`) so everything plays through the equalizer, then `M` to measure your
+room.
 
 ## Boot and the bar
 
@@ -74,7 +78,7 @@ Two pieces keep it out of your way:
   Space key, remembered in `state.json`), normal means the hardware output is
   direct, and dim means the PipeWire sink is not loaded.
   Left click opens the window, right click switches between corrected and
-  direct, middle click refreshes.
+  direct, middle click picks the output.
 
   ![Recurve in the Omarchy bar](assets/bar.png)
 
@@ -86,12 +90,41 @@ Two pieces keep it out of your way:
   The widget lives in `omarchy-plugin/` in this repository and is copied to
   `~/.config/omarchy/plugins/b8z-io.recurve/` by `bin/install`.
 
-## Measuring with REW and a UMIK-1
+## Measuring with Recurve
 
-Recurve does not measure anything itself. [Room EQ
-Wizard](https://www.roomeqwizard.com/) does the measuring and designs the
-filters; Recurve applies them to everything the machine plays. The first loop
-takes about twenty minutes.
+You need a measurement microphone and its calibration file. The miniDSP
+**UMIK-1** is the usual choice: USB, and it comes with a file for its own serial
+number. Five positions take about ten minutes.
+
+1. Pause all music and press `M`. Choose the speakers and the microphone, and
+   load the calibration file: the 90° one with the microphone pointing up.
+2. Put the microphone where your head normally is and press **Measure**. Each
+   speaker plays one rising tone of about five seconds, straight to the
+   hardware and past the current correction. Start with a low sweep level and
+   raise it if Recurve says the bass is lost in the room's noise.
+3. Repeat at four more places around your seat.
+4. Choose **Flat** or **Harman**, and whether each speaker gets its own
+   correction or both share one, and press **Use this**. It is saved as a new
+   preset; the ones you have are left alone.
+
+The graph shows the room now, the target, and what the correction is predicted
+to do. **Left** and **Right** show each speaker; **Together** gives both the same
+correction. The Harman target has its own bass amount, and **Treble** adds a lift
+above about 4 kHz.
+
+**Stop** or `Escape` silences a sweep at once, and an overloading microphone
+stops it by itself. Peaks and broad dips are corrected up to 500 Hz. Deep
+narrow dips are mostly left: they are cancellations, and EQ cannot fill them.
+The correction never cuts the treble. The measurements stay in
+`~/.config/recurve/measurement.json`, so you can try another target later
+without measuring again.
+
+## Using REW instead
+
+You do not need REW, but if you already use it, or want its deeper analysis,
+[Room EQ Wizard](https://www.roomeqwizard.com/) can do the measuring and design
+the filters, and Recurve applies them. The first loop takes about twenty
+minutes. Filters from REW apply to both speakers alike.
 
 **You need**
 
@@ -148,32 +181,11 @@ If the export has no preamp line, lower **Preamp** until the highest point of
 the curve sits at or below 0 dB — that is what stops a boost clipping before it
 reaches the DAC. `Ctrl+S` keeps the result as a preset.
 
+## The bundled preset
+
 The repository ships `REW Harman 13 Sep`, the correction this app was written
 for: a 10-band office measurement with a −5 dB preamp. A fresh install starts
 on it; **Flat** clears everything.
-
-## Measuring with Recurve
-
-You need a measurement microphone, such as a miniDSP UMIK-1, and its
-calibration file.
-
-1. Pause all music and press `M`. Choose the speakers and the microphone, and
-   load the calibration file: the 90° one with the microphone pointing up.
-2. Put the microphone where your head normally is and press **Measure**. Each
-   speaker plays one rising tone of about five seconds, straight to the
-   hardware and past the current correction. Start with a low sweep level and
-   raise it if Recurve says the bass is lost in the room's noise.
-3. Repeat at four more places around your seat.
-4. Choose **Flat** or **Harman**, and whether each speaker gets its own
-   correction or both share one, and press **Use this**. It is saved as a new
-   preset; the ones you have are left alone.
-
-**Stop** or `Escape` silences a sweep at once, and an overloading microphone
-stops it by itself. Peaks and broad dips are corrected up to 500 Hz. Deep
-narrow dips are mostly left: they are cancellations, and EQ cannot fill them.
-The correction never cuts the treble. The measurements stay in
-`~/.config/recurve/measurement.json`, so you can try another target later
-without measuring again.
 
 ## Keys
 
@@ -193,18 +205,25 @@ without measuring again.
 ## How it works
 
 `/etc/pipewire/pipewire.conf.d/60-recurve.conf` builds one filter-chain sink
-named `recurve.sink`, with a separate chain for each speaker. Every band owns three biquads in series — a low shelf,
-a peak and a high shelf — and only the one matching the band's type carries its
-gain; the other two sit at 0 dB, which is transparent. That is what lets a band
-change type without rebuilding the graph.
+named `recurve.sink`, with a separate chain for each speaker. Every band owns
+three biquads in series — a low shelf, a peak and a high shelf — and only the
+one matching the band's type carries its gain; the other two sit at 0 dB, which
+is transparent. That is what lets a band change type without rebuilding the
+graph.
 
 The window talks to that node over PipeWire's client API and writes the
 `b0ls:Freq`, `b4pk:Gain`, `b15hs:Q` … control ports in batches, and `r0ls:Freq`
-… for the right speaker. A whole curve
-change is one parameter update, applied between two audio buffers.
+… for the right speaker. A whole curve change is one parameter update, applied
+between two audio buffers.
 
-Presets live in `~/.config/recurve/presets/*.json`; the live state is
-`~/.config/recurve/state.json`.
+A measurement plays a logarithmic sine sweep straight to the hardware output,
+never louder than −12 dBFS, and divides the recording by it to get the impulse
+response. The positions are averaged, and the bands are fitted to the target up
+to 500 Hz.
+
+Presets live in `~/.config/recurve/presets/*.json`, with a `right` list when the
+speakers differ; the live state is `~/.config/recurve/state.json`, and the
+measurements are `~/.config/recurve/measurement.json`.
 
 ### Upgrading to 0.4
 
@@ -214,10 +233,13 @@ it starts. After upgrading, run `systemctl --user restart pipewire` or press
 
 ## Limits worth knowing
 
-- **16 bands per preset.** REW exports with more are imported down to the first
+- **16 bands per speaker.** REW exports with more are imported down to the first
   16 and the window says how many did not fit.
 - **Peak, low shelf and high shelf only.** Low-pass, high-pass, notch and
   all-pass lines are reported and skipped.
+- **EQ cannot fill a cancellation.** A deep, narrow dip in the measurement comes
+  from the room or the speakers' placement; moving things helps, boosting does
+  not.
 - **A PipeWire restart resets the graph to flat** until something pushes a curve
   again; the sink survives, the values do not. Enable the bundled login service
   to restore it automatically:
@@ -237,7 +259,8 @@ sudo pacman -R recurve
 rm -rf ~/.config/recurve
 ```
 
-That removes the binary, the PipeWire sink, the service and your presets. The
+That removes the binary, the PipeWire sink, the service, your presets and your
+measurements. The
 bar widget is separate: `omarchy plugin remove b8z-io.recurve`.
 
 ## Build and test

@@ -2,7 +2,7 @@
 pkgname=recurve
 pkgver=0.4.0
 pkgrel=1
-pkgdesc="System-wide parametric room correction for PipeWire, fed from REW"
+pkgdesc="System-wide parametric room correction for PipeWire, with room measurement"
 arch=('aarch64' 'x86_64')
 url="https://github.com/b8z-io/recurve"
 license=('MIT')

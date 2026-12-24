@@ -2,7 +2,7 @@
 Type=Application
 Name=Recurve
 GenericName=Room Equalizer
-Comment=Parametric room correction for PipeWire, fed from REW
+Comment=Measure your room and correct it, for everything PipeWire plays
 Exec=recurve %f
 Icon=recurve
 Terminal=false
