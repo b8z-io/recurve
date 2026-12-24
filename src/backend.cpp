@@ -258,6 +258,73 @@ void Backend::setPreamp(double preamp) {
     schedulePersist();
 }
 
+namespace {
+
+constexpr double kBassHz = 105.0;
+constexpr double kTrebleHz = 4000.0;
+constexpr double kToneRange = 9.0;
+
+double toneHz(BandType type) { return type == BandType::LowShelf ? kBassHz : kTrebleHz; }
+
+} // namespace
+
+int Backend::toneRow(BandType type) const {
+    const auto &bands = m_model.bands();
+    for (int i = 0; i < bands.size(); ++i) {
+        const Band &band = bands[i];
+        if (band.enabled && band.type == type && std::abs(band.freq - toneHz(type)) < 0.5
+            && std::abs(band.q - kShelfQ) < 0.01)
+            return i;
+    }
+    return -1;
+}
+
+double Backend::tone(BandType type) const {
+    const int row = toneRow(type);
+    return row < 0 ? 0.0 : m_model.bands()[row].gain;
+}
+
+void Backend::setTone(BandType type, double gain) {
+    const double value = std::round(clampValue(gain, -kToneRange, kToneRange) * 10.0) / 10.0;
+    QVector<Band> bands = m_model.bands();
+    int row = toneRow(type);
+    if (Band::qFuzzyZero(value)) {
+        if (row < 0)
+            return;
+        bands[row] = defaultBands()[row];
+    } else {
+        for (int i = 0; row < 0 && i < bands.size(); ++i) {
+            if (bands[i].flat())
+                row = i;
+        }
+        if (row < 0) {
+            showMessage(tr("All %1 bands are in use. Turn one off first.").arg(kBandCount));
+            emit revisionChanged(); // put the slider back
+            return;
+        }
+        if (bands[row].enabled && bands[row].type == type && qFuzzyCompare(bands[row].gain, value))
+            return;
+        bands[row] = {true, type, toneHz(type), value, kShelfQ};
+    }
+    m_model.setBands(bands);
+    ++m_revision;
+    emit revisionChanged();
+    scheduleApply();
+    schedulePersist();
+}
+
+double Backend::peakDb() const {
+    double peak = -200.0;
+    for (int i = 0; i <= 240; ++i)
+        peak = std::max(peak, responseDb(m_model.bands(), m_preamp, false, m_sampleRate,
+                                         20.0 * std::pow(1000.0, i / 240.0)));
+    for (const Band &band : m_model.bands()) {
+        if (!band.flat())
+            peak = std::max(peak, responseDb(m_model.bands(), m_preamp, false, m_sampleRate, band.freq));
+    }
+    return peak;
+}
+
 void Backend::setBypass(bool bypass) {
     if (m_bypass == bypass)
         return;

@@ -60,6 +60,13 @@ class Backend : public QObject {
     Q_PROPERTY(bool isDefaultSink READ isDefaultSink NOTIFY defaultSinkChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    // The tone sliders. Each is an ordinary shelf band at a fixed place, so it is
+    // saved, drawn and played like any other.
+    Q_PROPERTY(double bass READ bass WRITE setBass NOTIFY revisionChanged)
+    Q_PROPERTY(double treble READ treble WRITE setTreble NOTIFY revisionChanged)
+    // Highest point of the curve with the preamp, bypassed or not. Above 0 dB
+    // loud music can clip.
+    Q_PROPERTY(double peakDb READ peakDb NOTIFY revisionChanged)
     Q_PROPERTY(QString sinkName READ sinkName CONSTANT)
 
 public:
@@ -71,6 +78,12 @@ public:
 
     double preamp() const { return m_preamp; }
     void setPreamp(double preamp);
+
+    double bass() const { return tone(BandType::LowShelf); }
+    double treble() const { return tone(BandType::HighShelf); }
+    void setBass(double gain) { setTone(BandType::LowShelf, gain); }
+    void setTreble(double gain) { setTone(BandType::HighShelf, gain); }
+    double peakDb() const;
 
     bool bypass() const { return m_bypass; }
     void setBypass(bool bypass);
@@ -123,6 +136,9 @@ signals:
 
 private:
     void bootstrap();
+    int toneRow(BandType type) const; // -1 when the slider is at rest
+    double tone(BandType type) const;
+    void setTone(BandType type, double gain);
     void scheduleApply();
     void applyNow();
     void schedulePersist();

@@ -261,6 +261,49 @@ ApplicationWindow {
 
         Rectangle {
             Layout.fillWidth: true
+            Layout.preferredHeight: 52
+            color: win.panel
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 10
+
+                ToneSlider {
+                    objectName: "bassSlider"
+                    text: qsTr("Bass")
+                    hint: qsTr("Raise or lower everything below about 100 Hz. Double-click for zero.")
+                    gain: backend.bass
+                    onMoved: (v) => backend.bass = v
+                }
+                Item { Layout.preferredWidth: 12 }
+                ToneSlider {
+                    objectName: "trebleSlider"
+                    text: qsTr("Treble")
+                    hint: qsTr("Raise or lower everything above about 4 kHz. Double-click for zero.")
+                    gain: backend.treble
+                    onMoved: (v) => backend.treble = v
+                }
+
+                Label {
+                    Layout.preferredWidth: 120
+                    horizontalAlignment: Text.AlignRight
+                    // Room for rounding: a safe preamp lands on zero.
+                    readonly property bool hot: backend.peakDb > 0.1
+                    text: qsTr("Peak %1 dB").arg((backend.peakDb > 0 ? "+" : "") + backend.peakDb.toFixed(1))
+                    color: hot ? "#D8B77F" : win.dim
+                    font.pixelSize: 12
+                    ToolTip.visible: peakHover.hovered
+                    ToolTip.text: hot ? qsTr("Loud music can clip. Lower the preamp by this much to be safe.")
+                                      : qsTr("The highest point of the curve. At or below zero nothing can clip.")
+                    HoverHandler { id: peakHover }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
             Layout.preferredHeight: 68
             color: win.panel
 

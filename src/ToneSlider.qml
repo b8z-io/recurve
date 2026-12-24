@@ -1,0 +1,51 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+RowLayout {
+    id: tone
+
+    property string text
+    property string hint
+    property double gain: 0
+    signal moved(double value)
+
+    Layout.fillWidth: true
+    spacing: 8
+
+    Label {
+        text: tone.text
+        color: win.dim
+        font.pixelSize: 12
+    }
+
+    Slider {
+        id: slider
+        Layout.fillWidth: true
+        from: -9
+        to: 9
+        stepSize: 0.5
+        snapMode: Slider.SnapAlways
+        onMoved: tone.moved(value)
+        ToolTip.visible: hovered && !pressed
+        ToolTip.delay: 600
+        ToolTip.text: tone.hint
+
+        // Dragging breaks a plain binding on value, so follow gain through one
+        // that comes back.
+        Binding {
+            slider.value: tone.gain
+            when: !slider.pressed
+        }
+
+        TapHandler { onDoubleTapped: tone.moved(0) }
+    }
+
+    Label {
+        Layout.preferredWidth: 56
+        horizontalAlignment: Text.AlignRight
+        text: (tone.gain > 0 ? "+" : "") + tone.gain.toFixed(1) + " dB"
+        color: win.ink
+        font.pixelSize: 12
+    }
+}

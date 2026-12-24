@@ -23,6 +23,8 @@ glitches while you drag a value.
   the EQ filters of the one you pick, no file in between.
 - **Preamp** from the file is applied, so a boost-heavy correction cannot
   clip before it reaches your DAC.
+- **Bass and treble sliders** on top of the correction, and a peak readout that
+  warns when the curve could clip.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
   run, with a handle on every audible band.
 - **Presets** as plain JSON in `~/.config/recurve/presets/`.

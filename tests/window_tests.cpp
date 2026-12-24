@@ -18,6 +18,9 @@ class WindowTests : public QObject {
 
 private slots:
     void opensWithItsRewPanel();
+    void toneSlidersAreBands();
+    void toneNeedsAFreeBand();
+    void reportsThePeak();
 };
 
 void WindowTests::opensWithItsRewPanel() {
@@ -53,6 +56,63 @@ void WindowTests::opensWithItsRewPanel() {
     QMetaObject::invokeMethod(panel, "close");
     QTRY_VERIFY(!rew.watching());
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+}
+
+void WindowTests::toneSlidersAreBands() {
+    Backend backend;
+    backend.resetFlat();
+    backend.setBand(0, "enabled", true);
+    backend.setBand(0, "gain", -4.0);
+    const double before = backend.responseAt(1000);
+
+    backend.setTreble(3.0);
+    backend.setBass(5.0);
+    QCOMPARE(backend.treble(), 3.0);
+    QCOMPARE(backend.bass(), 5.0);
+    QVERIFY(std::abs(backend.responseAt(16000) - 3.0) < 0.3);
+    QVERIFY(std::abs(backend.responseAt(1000) - before) < 0.3);
+
+    // Moving a slider reuses its band; the correction's own band is untouched.
+    backend.setTreble(-2.0);
+    QCOMPARE(backend.treble(), -2.0);
+    QCOMPARE(backend.bandMarks().size(), 3);
+    QCOMPARE(backend.bandMarks().first().toMap().value("gain").toDouble(), -4.0);
+
+    backend.setTreble(0.0);
+    backend.setBass(0.0);
+    QCOMPARE(backend.bandMarks().size(), 1);
+    QCOMPARE(backend.treble(), 0.0);
+
+    // They come back with a preset.
+    backend.setTreble(4.0);
+    QVERIFY(backend.savePreset("Tone"));
+    backend.resetFlat();
+    QCOMPARE(backend.treble(), 0.0);
+    QVERIFY(backend.loadPreset("Tone"));
+    QCOMPARE(backend.treble(), 4.0);
+}
+
+void WindowTests::toneNeedsAFreeBand() {
+    Backend backend;
+    backend.resetFlat();
+    for (int i = 0; i < backend.bandCount(); ++i) {
+        backend.setBand(i, "enabled", true);
+        backend.setBand(i, "gain", 1.0);
+    }
+    backend.setBass(3.0);
+    QCOMPARE(backend.bass(), 0.0);
+    QVERIFY(!backend.message().isEmpty());
+}
+
+void WindowTests::reportsThePeak() {
+    Backend backend;
+    backend.resetFlat();
+    backend.setPreamp(-6.0);
+    QVERIFY(std::abs(backend.peakDb() + 6.0) < 0.01);
+    backend.setTreble(6.0);
+    QVERIFY(std::abs(backend.peakDb()) < 0.1);
+    backend.setBypass(true);
+    QVERIFY(std::abs(backend.peakDb()) < 0.1);
 }
 
 int main(int argc, char *argv[]) {
