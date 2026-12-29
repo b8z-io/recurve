@@ -1,0 +1,25 @@
+#!/usr/bin/make -f
+export QT_SELECT = 6
+
+%:
+	dh $@ --builddirectory=build-deb
+
+override_dh_auto_configure:
+	mkdir -p build-deb
+	cd build-deb && qmake6 ../recurve.pro \
+		QMAKE_CXXFLAGS+="$(shell dpkg-buildflags --get CXXFLAGS) $(shell dpkg-buildflags --get CPPFLAGS)" \
+		QMAKE_LFLAGS+="$(shell dpkg-buildflags --get LDFLAGS)"
+
+override_dh_auto_build:
+	$(MAKE) -C build-deb -j$(shell nproc)
+
+# The suites need a sound system of their own; see bin/test.
+override_dh_auto_test:
+
+override_dh_auto_install:
+
+override_dh_installsystemduser:
+	dh_installsystemduser --name=recurve-engine
+
+override_dh_auto_clean:
+	rm -rf build-deb

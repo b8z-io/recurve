@@ -1,0 +1,14 @@
+[Unit]
+Description=Recurve room correction (applies the saved curve to PipeWire)
+Documentation=https://github.com/b8z-io/recurve
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/recurve --apply --watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

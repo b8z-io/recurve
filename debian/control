@@ -1,0 +1,17 @@
+Source: recurve
+Section: sound
+Priority: optional
+Maintainer: b8z-io <b8z-io@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), qt6-base-dev, qt6-declarative-dev, qt6-svg-dev, libpipewire-0.3-dev, pkgconf
+Standards-Version: 4.7.2
+Homepage: https://github.com/b8z-io/recurve
+Rules-Requires-Root: no
+
+Package: recurve
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, pipewire (>= 1.0), pipewire-bin, pipewire-pulse, wireplumber, pulseaudio-utils, qt6-svg-plugins | libqt6svg6, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, qml6-module-qtqml-models
+Recommends: xdg-desktop-portal
+Description: system-wide parametric room correction for PipeWire
+ Recurve measures how your speakers sound in your room with a microphone, works
+ out a correction and plays everything through it. It corrects the room, the
+ speakers and, with PipeWire 1.6 or later, when their sound arrives.

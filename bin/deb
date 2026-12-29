@@ -1,0 +1,22 @@
+#!/bin/sh
+# Builds a Debian package for this machine into build/. For Debian 13, Raspberry
+# Pi OS (64-bit, trixie) and Ubuntu 26.04 or later.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$ROOT"
+VERSION="$(sed -n 's/.*setApplicationVersion("\(.*\)").*/\1/p' src/main.cpp)"
+trap 'rm -f debian/changelog' EXIT
+cat > debian/changelog <<END
+recurve ($VERSION) unstable; urgency=medium
+
+  * See https://github.com/b8z-io/recurve/commits
+
+ -- b8z-io <b8z-io@users.noreply.github.com>  $(date -R)
+END
+dpkg-buildpackage -b -uc -us
+mkdir -p build
+mv ../recurve_"$VERSION"_*.deb build/
+rm -f ../recurve_"$VERSION"_*.buildinfo ../recurve_"$VERSION"_*.changes ../recurve-dbgsym_"$VERSION"_*.deb
+dpkg-buildpackage -T clean >/dev/null
+ls build/*.deb

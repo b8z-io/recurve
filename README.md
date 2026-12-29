@@ -59,6 +59,25 @@ Open **Recurve** from the launcher (`Super + Space`). Press **Use Recurve**
 (or `D`) so everything plays through the equalizer, then `M` to measure your
 room.
 
+## Debian, Ubuntu and Raspberry Pi (preview)
+
+For Debian 13, Ubuntu 26.04 and 64-bit Raspberry Pi OS based on Debian 13, on
+Intel, AMD and ARM. Build the package with `./bin/deb`, or take it from the
+*Debian* workflow under *Actions*, then:
+
+```sh
+sudo apt install ./recurve_*.deb
+systemctl --user restart pipewire
+systemctl --user enable --now recurve-engine
+```
+
+**Timing** needs PipeWire 1.6, which Debian 13 has in
+[backports](https://backports.debian.org/Instructions/):
+
+```sh
+sudo apt install -t trixie-backports pipewire wireplumber
+```
+
 ## Windows 10 and 11 (preview)
 
 On Windows, Recurve plays its correction through

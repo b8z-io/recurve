@@ -1,0 +1,6 @@
+build-deb/recurve usr/bin
+scripts/recurve-output usr/bin
+pkgbuild/recurve.desktop usr/share/applications
+pkgbuild/recurve.svg usr/share/icons/hicolor/scalable/apps
+pkgbuild/60-recurve.conf etc/pipewire/pipewire.conf.d
+presets/rew-harman-13-sep.json usr/share/recurve/presets
