@@ -10,7 +10,7 @@ win32 {
         $$PWD/windows/recorder_windows.cpp
     LIBS += -lole32 -lshell32 -lavrt -luuid -lpropsys
     RC_ICONS = $$PWD/windows/recurve.ico
-    VERSION = 0.5.0
+    VERSION = 0.5.1
 } else {
     QT += dbus
     CONFIG += link_pkgconfig

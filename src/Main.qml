@@ -77,7 +77,7 @@ ApplicationWindow {
                     font.bold: true
                 }
                 Label {
-                    text: qsTr("parametric room correction")
+                    text: qsTr("parametric room correction") + "  " + Qt.application.version
                     color: win.dim
                     font.pixelSize: 12
                 }
