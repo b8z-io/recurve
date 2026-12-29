@@ -1,22 +1,25 @@
 import QtQuick
 
-// One measurement, drawn five ways. `view` is "fit", "filters", "speaker",
-// "timing" or "check".
+// One measurement, drawn seven ways. `view` is "fit", "fft", "decay", "filters",
+// "speaker", "timing" or "check".
 Item {
     id: root
 
     property var data_: ({})
     property string view: "fit"
+    property bool fine: false // the unsmoothed spectrum behind the curves
     property int chosen: -1 // the filter or hint pointed at in the list
 
     readonly property bool time: view === "timing"
-    readonly property real highest: time ? 24 : view === "filters" ? 9 : 15
-    readonly property real lowest: time ? -6 : view === "filters" ? -18 : -21
+    readonly property real highest: time ? 24 : view === "filters" ? 9 : view === "fft" || view === "decay" ? 18 : 15
+    readonly property real lowest: time ? -6 : view === "filters" ? -18 : view === "fft" || view === "decay" ? -48 : -21
+    readonly property real highestHz: view === "decay" ? 500 : 20000
     readonly property var colours: ["#E07A5F", "#81B29A", "#F2CC8F", "#7FB0E0", "#C58BD6", "#E0A15F", "#8FD0C6",
                                     "#D98BA6", "#A9B665", "#9A9CEB", "#D3869B", "#6FC27A", "#E6C35C", "#7DAEA3", "#CFA7E8", "#B8A78E"]
 
     onData_Changed: canvas.requestPaint()
     onViewChanged: canvas.requestPaint()
+    onFineChanged: canvas.requestPaint()
     onChosenChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
@@ -34,7 +37,7 @@ Item {
             return
         var left = 40, right = 14, top = 34, bottom = 22
         var plotW = w - left - right, plotH = h - top - bottom
-        function xFor(f) { return left + (Math.log(f / 20) / Math.log(1000)) * plotW }
+        function xFor(f) { return left + (Math.log(f / 20) / Math.log(root.highestHz / 20)) * plotW }
         function yFor(v) {
             var held = Math.max(root.lowest, Math.min(root.highest, v))
             return top + (root.highest - held) / (root.highest - root.lowest) * plotH
@@ -61,7 +64,8 @@ Item {
         ctx.textBaseline = "top"
         var ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
         for (var t = 0; t < ticks.length; t++)
-            ctx.fillText(ticks[t] >= 1000 ? ticks[t] / 1000 + "k" : "" + ticks[t], xFor(ticks[t]), h - bottom + 6)
+            if (ticks[t] <= root.highestHz)
+                ctx.fillText(ticks[t] >= 1000 ? ticks[t] / 1000 + "k" : "" + ticks[t], xFor(ticks[t]), h - bottom + 6)
 
         var d = root.data_ || {}
         function say(text) {
@@ -130,13 +134,70 @@ Item {
             say(qsTr("Measure the room first."))
             return
         }
-        if (root.view === "fit") {
+        // Every bin of the FFT, 96 points to the octave: a line in the bass, and
+        // from lowest to highest where many bins share a point.
+        function spectrum(low, high, colour, strength) {
+            ctx.beginPath()
+            for (var n = 0; n < high.length; n++) {
+                var x = xFor(20 * Math.pow(2, n / 96))
+                if (n === 0)
+                    ctx.moveTo(x, yFor(high[n]))
+                else
+                    ctx.lineTo(x, yFor(high[n]))
+            }
+            for (n = low.length - 1; n >= 0; n--)
+                ctx.lineTo(xFor(20 * Math.pow(2, n / 96)), yFor(low[n]))
+            ctx.closePath()
+            ctx.globalAlpha = strength
+            ctx.fillStyle = ctx.strokeStyle = colour
+            ctx.lineWidth = 0.8
+            ctx.fill()
+            ctx.stroke()
+            ctx.globalAlpha = 1
+        }
+        if (root.view === "fft") {
+            if (!d.fft) {
+                say(qsTr("These positions are from an older version. Measure again to see their FFT."))
+                return
+            }
+            line(d.noise, "#5B6B7A", 1.2)
+            spectrum(d.fft.low, d.fft.high, "#8A7F78", 0.75)
+            spectrum(d.fft.lowAfter, d.fft.highAfter, "" + theme.accent, 0.6)
+            line(d.wanted, "#D8B77F", 1.2)
+            legend("#8A7F78", qsTr("Seat, every detail"))
+            legend("" + theme.accent, qsTr("Corrected (predicted)"))
+            legend("#D8B77F", qsTr("Target"))
+            legend("#5B6B7A", qsTr("Room noise"))
+        } else if (root.view === "decay") {
+            if (!d.decay) {
+                say(qsTr("These positions are from an older version. Measure again to see how they ring."))
+                return
+            }
+            var heat = ["#F6E7B0", "#F2C46D", "#EC9A4E", "#DB6F4A", "#B94F58", "#8E3F66", "#633667", "#40305A"]
+            for (var z = 0; z < d.decay.length; z++) {
+                path(d.decay[z], 20, 500)
+                ctx.lineTo(xFor(500), h - bottom)
+                ctx.lineTo(xFor(20), h - bottom)
+                ctx.closePath()
+                ctx.fillStyle = heat[z % heat.length]
+                ctx.globalAlpha = 0.9
+                ctx.fill()
+                ctx.globalAlpha = 1
+            }
+            for (z = 0; z < d.decay.length; z++)
+                legend(heat[z % heat.length], z === 0 ? qsTr("At once") : qsTr("%1 ms").arg(z * 40))
+        } else if (root.view === "fit") {
+            if (root.fine && d.fft) {
+                spectrum(d.fft.low, d.fft.high, "#6E8CA8", 0.45)
+            }
             line(d.measured, "#8A7F78", 1.5)
             line(d.wanted, "#D8B77F", 1.2)
             line(d.corrected, "" + theme.accent, 2.4)
             legend("#8A7F78", qsTr("Room now"))
             legend("#D8B77F", qsTr("Target"))
             legend("" + theme.accent, qsTr("Corrected (predicted)"))
+            if (root.fine && d.fft)
+                legend("#6E8CA8", qsTr("FFT at the seat"))
             var hints = d.hints || []
             for (var i = 0; i < hints.length; i++) {
                 var up = hints[i].kind === "dip" || hints[i].kind === "limit" ? 14 : -14

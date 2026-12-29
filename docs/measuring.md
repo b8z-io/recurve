@@ -1,0 +1,202 @@
+# Measuring, timing and the graphs, explained
+
+The pictures here are of an invented room with invented faults, so that each
+graph has something to show.
+
+- [What you need](#what-you-need)
+- [The process](#the-process)
+- [The controls](#the-controls)
+- [Timing](#timing)
+- [Reading the graphs](#reading-the-graphs)
+- [What cannot be corrected](#what-cannot-be-corrected)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## What you need
+
+A USB measurement microphone, its own calibration file, and a stand.
+
+| Microphone | File | Where to point it |
+| --- | --- | --- |
+| miniDSP UMIK-1 | the `90deg` one | At the ceiling |
+| miniDSP UMIK-1 | the other one | At the speakers |
+| Dayton Audio OmniMic V2 | the `.omn` for its serial number | Between the speakers |
+
+Dayton supplies one file and does not say which way it was measured. One file
+normally means straight on, hence the advice. It matters only in the treble.
+Whichever you choose, keep to it for the whole measurement.
+
+Other microphones work when their file is a list of frequencies and levels.
+Recurve remembers a file for each microphone. Positions measured with one cannot
+be mixed with another; it asks you to start over.
+
+## The process
+
+About fifteen minutes. Pause all music first.
+
+1. **Set up.** Press `M`. Choose the speakers, which means the DAC, and the
+   microphone, and load its file. Start with a low **Sweep level**.
+2. **Up close.** Put the microphone 50 cm in front of the left speaker, level
+   with the tweeter, and press **Measure left**. The same on the right. This is
+   optional. Without it, only the bass is corrected.
+3. **At your seat.** Put the microphone where your head normally is and press
+   **Measure**. Each speaker plays a rising tone of about five seconds. The first
+   time, three chirps follow: left, right, left. They time one speaker against
+   the other.
+4. **Around it.** Four more: 20–30 cm to the left, to the right, forward and
+   back. Correcting lows against highs needs at least three positions.
+5. **Choose** a target and the rest of the controls below.
+6. **Check it**, with the microphone back at the seat. Recurve plays the
+   correction and measures what becomes of it.
+7. **Use this.** It is saved as a new preset.
+
+Two pairs of speakers that play together, or stacked ones, are heard as one at
+the seat but not at 50 cm. Measure up close at the distance where both sound like
+one, or leave that step out.
+
+## The controls
+
+| Control | What it does |
+| --- | --- |
+| **Target: Flat** | Every note equally loud. Thin to many ears. |
+| **Target: Warm** | A little more bass and a gentle slope. A good start. |
+| **Target: Harman** | More bass, after what most listeners preferred in tests. |
+| **Bass** | How much bass Warm and Harman ask for. |
+| **Range: Bass** | Corrects up to 500 Hz, where the room rules. |
+| **Range: Full** | Also corrects the speakers themselves, up to 15 kHz. |
+| **Timing** | See [below](#timing). |
+| **Strength** | How much of the correction is made. If the sound has lost its life, try 70 %. |
+| **Soften** | A broad cut around 3 kHz, where harshness lives. |
+| **Treble** | A lift above about 4 kHz. |
+| **Left, Right, Together** | A correction for each speaker, or one for both. |
+| **Show FFT** | The unsmoothed spectrum behind the curves. |
+
+In the main window, **Same loudness** makes Bypass play as loud as the
+correction. Louder nearly always sounds better, so leave it on when you compare.
+**Timing on/off** plays the same correction with and without its timing.
+
+## Timing
+
+Tone is how loud each note is. Timing is when it arrives. A drum is one event,
+and a speaker spreads it out: the woofer is slower than the tweeter, the crossover
+between them delays some notes more than others, and one speaker is often nearer
+than the other.
+
+| Setting | What it does | Delay |
+| --- | --- | --- |
+| **Off** | Tone only | None |
+| **L/R** | Holds back the nearer speaker until the other catches up, and turns down the louder one. Voices settle in the middle. | Under a millisecond or so, on one side |
+| **Full** | Also lines up lows, mids and highs inside each speaker | 20 ms on everything |
+
+**Why 20 ms?** Nothing can make the bass come sooner. Instead everything else
+waits for it. For music it does not matter, and for video it is too little to
+see. For games, or playing an instrument through it, use **L/R**.
+
+**How left and right are timed.** The computer's DAC and the microphone each run
+on their own clock, and those drift apart. So the left speaker chirps twice, with
+the right one in between: the two left ones show the drift, and that is taken out.
+
+**How lows and highs are lined up.** From each position Recurve works out how
+late every note is, beyond what its loudness alone explains. What comes from the
+speaker is the same at every position. What comes from the room changes as the
+microphone moves. Only the part that stays the same is corrected, between about
+35 Hz and 6 kHz, and by no more than 12 ms. If it would not make the timing at
+least a tenth tighter, Recurve leaves it out and says so.
+
+The filter that does it changes time and not level: within a quarter of a
+decibel, the tone stays as it was.
+
+**Needs** Windows, or Linux with PipeWire 1.6 or later. PipeWire 1.4 cannot do it
+safely, so Recurve does not offer it there.
+
+## Reading the graphs
+
+**Explain…** opens them. Choose the speaker at the top.
+
+### Fit
+
+![Fit, with the FFT behind it](../assets/measuring/fit-fft.png)
+
+The room as it is, the target, and what the correction should make of it, all
+smoothed as the ear does. Letters mark what stands out, and the list says why.
+With **Show FFT**, the raw spectrum lies behind.
+
+- **Boom**: the room adds to this note. EQ handles it well.
+- **Dip**: an echo cancels this note. EQ mostly cannot help.
+- **The speaker is loud at…**: seen up close too, so it is the speaker.
+- **Bass ends near…**: nothing below is boosted, to spare the woofer.
+
+### FFT
+
+![The raw FFT](../assets/measuring/fft.png)
+
+The same sweep at the seat with nothing smoothed. Each bin of the transform is
+0.7 Hz wide. The comb of narrow teeth is echoes mixing with the direct sound. Move
+your head by a hand's width and every tooth moves, so correcting them would be
+wrong everywhere but at one point. The curves in **Fit** are this, averaged.
+
+The line underneath is the noise of the room. Where the spectrum comes within
+10 dB of it, the measurement says little; raise the sweep level.
+
+### Decay
+
+![How each bass note dies away](../assets/measuring/decay.png)
+
+The bass at once, and what is left of it every 40 ms. In a good room the colours
+fall evenly. Here one peak at 67 Hz stands long after its neighbours have gone:
+the note that booms. EQ makes it quieter, so there is less of it to die away. Only
+bass traps make it die faster.
+
+### Filters
+
+![Every filter](../assets/measuring/filters.png)
+
+Each filter's own shape, their sum, and what each is for. Point at one in the
+list to pick it out.
+
+### Speaker
+
+![The speaker by itself](../assets/measuring/speaker.png)
+
+From the sweep up close, using only the first 6 ms, before the room answers.
+Straighter is more neutral. Below 300 Hz such a short moment says nothing.
+
+### Timing
+
+![Timing](../assets/measuring/timing.png)
+
+How many milliseconds late each note is. Lower and flatter is tighter. Green
+marks where all positions agree; only that can be corrected.
+
+The list has the strongest echoes and how much further each one travelled. To find
+the surface, measure from speaker to surface to seat, and take away the straight
+line from speaker to seat. A rug, a curtain or a foam panel there does what no
+filter can.
+
+### Check
+
+What the correction really did at the seat, measured, against what was there
+before. Small differences from the prediction are normal, because the microphone
+is never back in exactly the same place.
+
+**Save report** writes everything into one file in Documents.
+
+## What cannot be corrected
+
+- **Deep, narrow dips.** The sound and its echo cancel. Boost the note and you
+  boost the echo with it. Move the speaker or the seat.
+- **Echoes.** EQ changes their tone, not that they are there.
+- **Distortion**, and bass a speaker cannot make.
+- **A subwoofer of its own accord.** When it shares the left and right outputs, it
+  is corrected as part of both speakers and cannot be delayed by itself.
+
+## When something goes wrong
+
+| It says, or does | What to do |
+| --- | --- |
+| *Notes near 250 Hz came 20 ms late* | Usually an echo in the room. Press **Keep it**. |
+| *Notes near 250 Hz came 11 ms early* | Some sound may have been lost. Press **Measure again**. |
+| *The sound broke up during the sweep* | Close other programs and try again. |
+| *The sweep is barely louder than the room* | Raise the sweep level, or quieten the room. |
+| *Another microphone did the measuring* | Choose that one again, or press **Start over**. |
+| Left and right were not timed | Press **Start over**; the chirps come with the first position at the seat. |
+| The correction sounds quieter | It is, to leave room for boosts. Turn the amplifier up, and compare with **Same loudness** on. |

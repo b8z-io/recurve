@@ -21,7 +21,8 @@ struct MicCalibration {
     double at(double freq) const; // 0 without a calibration
 };
 
-// miniDSP's UMIK files, and any other list of frequency and level.
+// miniDSP's UMIK files, Dayton's .omn, .omm and .txt files, and any other list of
+// frequency and level. A third column, the phase, is ignored.
 MicCalibration parseMicCalibration(const QString &text);
 
 struct ResponsePoint {

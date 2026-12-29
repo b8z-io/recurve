@@ -148,7 +148,33 @@ void Measurer::setMicrophone(const QString &name) {
 }
 
 QString Measurer::calibrationName() const {
-    return m_calibration.ok ? QFileInfo(m_calibrationPath).fileName() : QString();
+    const MicFile file = m_calibrations.value(m_microphone);
+    return file.calibration.ok ? QFileInfo(file.path).fileName() : QString();
+}
+
+// Of the microphone that did the measuring, whichever is chosen now.
+const MicCalibration Measurer::calibration() const {
+    return m_calibrations.value(m_measuredWith.isEmpty() ? m_microphone : m_measuredWith).calibration;
+}
+
+bool Measurer::readyToMeasure() {
+    if (m_output.isEmpty() || m_microphone.isEmpty()) {
+        setState("idle", tr("Choose an output and a microphone first."));
+        return false;
+    }
+    if (!m_measuredWith.isEmpty() && m_measuredWith != m_microphone) {
+        setState("idle", tr("So far another microphone did the measuring. Choose that one again, or start over."));
+        return false;
+    }
+    return true;
+}
+
+void Measurer::setShowFft(bool show) {
+    if (show == m_showFft)
+        return;
+    m_showFft = show;
+    emit targetChanged();
+    save();
 }
 
 void Measurer::setLevelDb(double level) {
@@ -246,8 +272,14 @@ void Measurer::refreshDevices() {
     if (!has(m_microphones, m_microphone)) {
         m_microphone.clear();
         for (const QVariant &device : std::as_const(m_microphones)) {
-            if (device.toMap().value("description").toString().contains("umik", Qt::CaseInsensitive))
-                m_microphone = device.toMap().value("name").toString();
+            // The usual measurement microphones, and any that has been set up here.
+            const QString name = device.toMap().value("name").toString();
+            const QString description = device.toMap().value("description").toString().remove('-').remove(' ');
+            bool known = m_calibrations.contains(name);
+            for (const char *usual : {"umik", "omnimic", "umm6", "imm6"})
+                known = known || description.contains(QLatin1String(usual), Qt::CaseInsensitive);
+            if (known && (m_microphone.isEmpty() || name == m_measuredWith))
+                m_microphone = name;
         }
     }
     emit setupChanged();
@@ -265,8 +297,7 @@ void Measurer::loadCalibration(const QUrl &url) {
         setState(m_state, calibration.error);
         return;
     }
-    m_calibration = calibration;
-    m_calibrationPath = path;
+    m_calibrations.insert(m_microphone, {path, calibration});
     setState(m_state);
     emit setupChanged();
     workOut();
@@ -274,8 +305,7 @@ void Measurer::loadCalibration(const QUrl &url) {
 }
 
 void Measurer::clearCalibration() {
-    m_calibration = {};
-    m_calibrationPath.clear();
+    m_calibrations.remove(m_microphone);
     emit setupChanged();
     workOut();
     save();
@@ -293,10 +323,8 @@ void Measurer::setState(const QString &state, const QString &error) {
 void Measurer::measure() {
     if (busy())
         return;
-    if (m_output.isEmpty() || m_microphone.isEmpty()) {
-        setState("idle", tr("Choose an output and a microphone first."));
+    if (!readyToMeasure())
         return;
-    }
     if (m_positions.size() >= kMostPositions) {
         setState("idle", tr("That is plenty of positions. Remove one to add another."));
         return;
@@ -317,10 +345,8 @@ void Measurer::begin(Job job) {
 void Measurer::measureClose(const QString &side) {
     if (busy())
         return;
-    if (m_output.isEmpty() || m_microphone.isEmpty()) {
-        setState("idle", tr("Choose an output and a microphone first."));
+    if (!readyToMeasure())
         return;
-    }
     m_closeSide = side == QLatin1String("right") ? 1 : 0;
     begin(Job::Close);
 }
@@ -330,10 +356,8 @@ void Measurer::check() {
         workOut();
     if (busy() || !m_result.value("ok").toBool())
         return;
-    if (m_output.isEmpty() || m_microphone.isEmpty()) {
-        setState("idle", tr("Choose an output and a microphone first."));
+    if (!readyToMeasure())
         return;
-    }
     begin(Job::Check);
 }
 
@@ -430,6 +454,7 @@ void Measurer::onFinished(const QVector<float> &recording, int lead) {
 
 void Measurer::addClose(int side, const SweepResult &sweep) {
     const QVector<float> impulse = kept(sweep);
+    m_measuredWith = m_microphone;
     m_close[side] = speakerResponse(impulse, firstArrival(impulse, kRate), kRate);
     m_advice = side == 0 ? tr("Left speaker done. Now the right one, from the same distance.") : tr("Right speaker done.");
     if (leftClose() && rightClose())
@@ -498,6 +523,7 @@ void Measurer::keep() {
 void Measurer::addPosition(const SweepResult &left, const SweepResult &right) {
     const Position position{measuredResponse(left, kRate, {}), measuredResponse(right, kRate, {}), kept(left), kept(right)};
     m_positions.append(position);
+    m_measuredWith = m_microphone;
     const double bass = std::min(medianClear(position.left, 40.0, 120.0), medianClear(position.right, 40.0, 120.0));
     m_advice = bass < kClearBassDb
                    ? tr("Usable, but the bass is close to the room's noise. Raise the sweep level a little if you can.")
@@ -516,6 +542,8 @@ void Measurer::removeLast() {
     m_advice.clear();
     if (m_positions.isEmpty())
         m_gap = {};
+    if (m_positions.isEmpty() && !leftClose() && !rightClose())
+        m_measuredWith.clear();
     forgetCheck();
     workOutTiming();
     workOut();
@@ -532,6 +560,7 @@ void Measurer::startOver() {
     m_advice.clear();
     m_close[0].clear();
     m_close[1].clear();
+    m_measuredWith.clear();
     m_gap = {};
     forgetCheck();
     workOutTiming();
@@ -548,8 +577,9 @@ void Measurer::forgetCheck() {
 }
 
 Response Measurer::calibrated(Response response) const {
+    const MicCalibration microphone = calibration();
     for (ResponsePoint &point : response)
-        point.db -= m_calibration.at(point.freq);
+        point.db -= microphone.at(point.freq);
     return response;
 }
 
@@ -624,6 +654,31 @@ QVariantMap Measurer::explain(bool right, const Correction &correction, const Co
     }
     QVariantList reflections;
     if (!heard.impulse.isEmpty()) {
+        const MicCalibration microphone = calibration();
+        const FineSpectrum fine = fineSpectrum(heard.impulse, kKeptBefore, kRate);
+        QVariantList low, high, lowAfter, highAfter;
+        for (int i = 0; i < fine.low.size(); ++i) {
+            const double freq = 20.0 * std::pow(2.0, i / 96.0);
+            const double down = correction.levelDb + microphone.at(freq);
+            const double change = responseDb(correction.bands, 0.0, false, kRate, freq);
+            low.append(fine.low[i] - down);
+            high.append(fine.high[i] - down);
+            lowAfter.append(fine.low[i] - down + change);
+            highAfter.append(fine.high[i] - down + change);
+        }
+        map.insert("fft", QVariantMap{{"low", low}, {"high", high}, {"lowAfter", lowAfter}, {"highAfter", highAfter}});
+        QVariantList slices;
+        for (const QVector<double> &slice : decaySlices(heard.impulse, kKeptBefore, kRate)) {
+            QVariantList points;
+            for (int i = 0; i < slice.size(); ++i)
+                points.append(slice[i] - correction.levelDb - microphone.at(20.0 * std::pow(2.0, i / 24.0)));
+            slices.append(QVariant(points));
+        }
+        map.insert("decay", slices);
+        QVariantList noise;
+        for (const ResponsePoint &point : heard.positions.first())
+            noise.append(point.db - point.clearDb - correction.levelDb);
+        map.insert("noise", noise);
         for (const Echo &echo : echoes(heard.impulse, kRate))
             reflections.append(QVariantMap{{"ms", echo.ms}, {"db", echo.db}, {"metres", echo.ms * 0.343}});
     }
@@ -828,14 +883,26 @@ void Measurer::load() {
     m_settings.trebleDb = std::clamp(object.value("treble").toDouble(0.0), 0.0, m_settings.maxBoostDb);
     m_separate = object.value("separate").toBool(true);
     // Kept as text, so a calibration file that is moved still applies.
-    m_calibrationPath = object.value("calibration").toString();
-    m_calibration = parseMicCalibration(object.value("calibrationText").toString());
+    const auto remember = [this](const QString &microphone, const QString &path, const QString &text) {
+        const MicCalibration calibration = parseMicCalibration(text);
+        if (calibration.ok)
+            m_calibrations.insert(microphone, {path, calibration});
+    };
+    // Before 0.7 there was one, whatever the microphone.
+    remember(m_microphone, object.value("calibration").toString(), object.value("calibrationText").toString());
+    const QJsonObject files = object.value("calibrations").toObject();
+    for (auto file = files.begin(); file != files.end(); ++file)
+        remember(file.key(), file->toObject().value("path").toString(), file->toObject().value("text").toString());
+    m_measuredWith = object.value("measuredWith").toString();
+    m_showFft = object.value("showFft").toBool(false);
     for (const QJsonValue &value : object.value("positions").toArray()) {
         const Position position{fromJson(value.toObject().value("left").toObject()),
                                 fromJson(value.toObject().value("right").toObject()), {}, {}};
         if (!position.left.isEmpty() && !position.right.isEmpty() && m_positions.size() < kMostPositions)
             m_positions.append(position);
     }
+    if (m_measuredWith.isEmpty() && (!m_positions.isEmpty() || leftClose() || rightClose()))
+        m_measuredWith = m_microphone;
     QFile sounds(impulseFile());
     if (!sounds.open(QIODevice::ReadOnly))
         return;
@@ -885,9 +952,13 @@ QJsonObject Measurer::toJson() const {
     QJsonArray positions;
     for (const Position &position : m_positions)
         positions.append(QJsonObject{{"left", ::toJson(position.left)}, {"right", ::toJson(position.right)}});
-    QString calibration;
-    for (const MicCalibration::Point &point : m_calibration.points)
-        calibration += QString("%1 %2\n").arg(point.freq).arg(point.db);
+    QJsonObject calibrations;
+    for (auto file = m_calibrations.begin(); file != m_calibrations.end(); ++file) {
+        QString text;
+        for (const MicCalibration::Point &point : file->calibration.points)
+            text += QString("%1 %2\n").arg(point.freq).arg(point.db);
+        calibrations.insert(file.key(), QJsonObject{{"path", file->path}, {"text", text}});
+    }
     return {{"output", m_output},
                              {"microphone", m_microphone},
                              {"level", m_levelDb},
@@ -904,8 +975,9 @@ QJsonObject Measurer::toJson() const {
                                                  {"drift", m_gap.driftPpm}, {"inverted", m_gap.inverted}}},
                              {"treble", m_settings.trebleDb},
                              {"separate", m_separate},
-                             {"calibration", m_calibrationPath},
-                             {"calibrationText", calibration},
+                             {"calibrations", calibrations},
+                             {"measuredWith", m_measuredWith},
+                             {"showFft", m_showFft},
                              {"positions", positions}};
 }
 

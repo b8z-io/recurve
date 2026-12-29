@@ -55,5 +55,19 @@ inline constexpr double kWindowSeconds = 0.4;
 inline constexpr int kPowerSize = 65536;
 QVector<double> impulsePower(const SweepResult &result, int rate, int offset = 0);
 
+// The spectrum without any smoothing, 96 points to the octave from 20 Hz to
+// 20 kHz. Where many bins share a point, the lowest and the highest, in dB.
+struct FineSpectrum {
+    QVector<double> low, high;
+};
+FineSpectrum fineSpectrum(const QVector<float> &impulse, int peakIndex, int rate);
+
+// What is left of the sound after 0, 40, 80 ... ms, in dB, 24 points to the
+// octave from 20 Hz. How the bass dies away.
+inline constexpr int kDecaySlices = 8;
+inline constexpr int kDecayStepMs = 40;
+inline constexpr int kDecayPoints = 113; // to 508 Hz
+QVector<QVector<double>> decaySlices(const QVector<float> &impulse, int peakIndex, int rate);
+
 // Level of an impulse response at one frequency, in dB.
 double impulseMagnitudeDb(const QVector<float> &impulse, int rate, double freq);

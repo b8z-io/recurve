@@ -180,12 +180,15 @@ void WindowTests::explainsWhatItHeard() {
     QObject *explain = measure->findChild<QObject *>("explainPopup");
     QVERIFY(explain);
     QTRY_VERIFY(explain->property("opened").toBool());
-    for (const char *view : {"fit", "filters", "speaker", "timing", "check"}) {
+    for (const char *view : {"fit", "fft", "decay", "filters", "speaker", "timing", "check"}) {
         explain->setProperty("view", view);
-        if (QByteArray(view) != "speaker" && QByteArray(view) != "check")
+        if (QByteArray(view) == "fit" || QByteArray(view) == "filters" || QByteArray(view) == "timing")
             QTRY_VERIFY(!explain->property("rows").toList().isEmpty());
         shot(view);
     }
+    explain->setProperty("view", "fit");
+    measurer.setShowFft(true);
+    shot("fit-fft");
     connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
     measurer.apply();
     QVERIFY(backend.hasTiming());

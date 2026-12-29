@@ -70,6 +70,8 @@ private slots:
     void correctsTheSpeakerItself();
     void strengthScalesIt();
     void timesLeftAgainstRight();
+    void eachMicrophoneHasItsOwnFile();
+    void showsEveryDetail();
 
 private:
     QString file(const char *name) const { return m_files.filePath(name); }
@@ -393,6 +395,71 @@ void MeasurerTests::strengthScalesIt() {
     QTRY_VERIFY(measurer.correction().bands.isEmpty());
     measurer.setSoftenDb(3);
     QTRY_COMPARE(measurer.correction().bands.size(), 1);
+}
+
+void MeasurerTests::eachMicrophoneHasItsOwnFile() {
+    const auto write = [&](const char *name, const char *text) {
+        QFile mic(file(name));
+        mic.open(QIODevice::WriteOnly);
+        mic.write(text);
+        return QUrl::fromLocalFile(mic.fileName());
+    };
+    const QString state = file("two.json");
+    {
+        Measurer measurer(nullptr, state);
+        measurer.setOutput("dac");
+        measurer.setMicrophone("umik");
+        measurer.loadCalibration(write("umik.txt", "20 0\n1000 0\n5000 0\n10000 -6\n20000 -6\n"));
+        measurer.setMicrophone("omnimic");
+        QVERIFY(measurer.calibrationName().isEmpty()); // not the other one's
+        measurer.loadCalibration(write("40-1.omm", "20 0\n1000 0\n5000 0\n10000 3\n20000 3\n"));
+        measurer.addPosition(impulse(0.1f), impulse(0.1f));
+        QVERIFY(std::abs(at(measurer.result(), "measured", 14000) + 3.0) < 0.1);
+        // The other one is chosen, but did not do this.
+        measurer.setMicrophone("umik");
+        QCOMPARE(measurer.calibrationName(), QString("umik.txt"));
+        measurer.setSeparate(false);
+        QTRY_VERIFY(measurer.result().value("curves").toMap().contains("both"));
+        QVERIFY(std::abs(at(measurer.result(), "measured", 14000) + 3.0) < 0.1);
+        measurer.measure();
+        QVERIFY(!measurer.busy() && measurer.error().contains("another microphone"));
+    }
+    Measurer again(nullptr, state);
+    QCOMPARE(again.calibrationName(), QString("umik.txt"));
+    QVERIFY(std::abs(at(again.result(), "measured", 14000) + 3.0) < 0.1);
+    again.startOver();
+    again.addPosition(impulse(0.1f), impulse(0.1f));
+    QVERIFY(std::abs(at(again.result(), "measured", 14000) - 6.0) < 0.1);
+    // From before 0.7: one file, one microphone.
+    QFile old(file("old.json"));
+    QVERIFY(old.open(QIODevice::WriteOnly));
+    old.write(R"({"microphone":"b","calibration":"/x/mic.txt","calibrationText":"20 0\n100 0\n1000 0\n10000 1\n20000 1\n"})");
+    old.close();
+    QCOMPARE(Measurer(nullptr, old.fileName()).calibrationName(), QString("mic.txt"));
+}
+
+void MeasurerTests::showsEveryDetail() {
+    Measurer measurer(nullptr, file("fft.json"));
+    measurer.addPosition(PretendRoom{true, 0}.measure(), PretendRoom{true, 0}.measure());
+    const QVariantMap left = measurer.result().value("curves").toMap().value("left").toMap();
+    const QVariantList low = left.value("fft").toMap().value("low").toList(), high = left.value("fft").toMap().value("high").toList();
+    QCOMPARE(low.size(), high.size());
+    QCOMPARE(low.size(), 957);
+    // On average it is where the smooth curve is.
+    const QVariantList smooth = left.value("measured").toList();
+    double difference = 0.0;
+    int count = 0;
+    for (int i = 24; i < 230; ++i, ++count)
+        difference += (low[4 * i].toDouble() + high[4 * i].toDouble()) / 2 - smooth[i].toDouble();
+    QVERIFY2(std::abs(difference / count) < 1.5, qPrintable(QString::number(difference / count)));
+    // The note at 67 Hz outlasts its neighbours.
+    const QVariantList decay = left.value("decay").toList();
+    QCOMPARE(decay.size(), kDecaySlices);
+    const auto falls = [&](double freq) {
+        const int i = qRound(24 * std::log2(freq / 20));
+        return decay[0].toList()[i].toDouble() - decay[3].toList()[i].toDouble();
+    };
+    QVERIFY(falls(67) > 3 && falls(67) + 6 < falls(200));
 }
 
 void MeasurerTests::timesLeftAgainstRight() {

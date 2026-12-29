@@ -183,6 +183,9 @@ MicCalibration parseMicCalibration(const QString &text) {
         const double db = fields[1].toDouble(&isDb);
         if (!isFreq || !isDb)
             continue; // a heading
+        // Some files begin with the sensitivity, as a frequency and a level.
+        if (calibration.points.size() == 1 && freq < calibration.points.first().freq)
+            calibration.points.clear();
         if (!(freq > 0.0) || !std::isfinite(freq) || !(std::abs(db) <= 60.0)
             || (!calibration.points.isEmpty() && freq <= calibration.points.last().freq)) {
             calibration.points.clear();

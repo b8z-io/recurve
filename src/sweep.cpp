@@ -259,3 +259,68 @@ double impulseMagnitudeDb(const QVector<float> &impulse, int rate, double freq) 
         sum += double(impulse[n]) * std::polar(1.0, -2.0 * M_PI * freq * n / rate);
     return toDb(std::abs(sum));
 }
+
+namespace {
+
+// Power from `from` to the end, faded in and out so that the edges add nothing.
+std::vector<double> powerFrom(const QVector<float> &impulse, int from, int fadeIn) {
+    std::vector<Complex> x(kPowerSize);
+    from = std::clamp(from, 0, int(impulse.size()));
+    const int length = std::min(int(impulse.size()) - from, kPowerSize);
+    const int fadeOut = std::max(length / 4, 1);
+    for (int i = 0; i < length; ++i) {
+        double window = 1.0;
+        if (i < fadeIn)
+            window = 0.5 - 0.5 * std::cos(M_PI * i / fadeIn);
+        if (length - 1 - i < fadeOut)
+            window *= 0.5 - 0.5 * std::cos(M_PI * (length - 1 - i) / fadeOut);
+        x[size_t(i)] = window * impulse[from + i];
+    }
+    transform(x, false);
+    std::vector<double> power(kPowerSize / 2 + 1);
+    for (size_t i = 0; i < power.size(); ++i)
+        power[i] = std::norm(x[i]);
+    return power;
+}
+
+} // namespace
+
+FineSpectrum fineSpectrum(const QVector<float> &impulse, int peakIndex, int rate) {
+    const std::vector<double> power = powerFrom(impulse, peakIndex - rate / 200, rate / 1000);
+    const auto db = [&](double at) {
+        const size_t i = std::min(size_t(at), power.size() - 2);
+        const double value = power[i] + (power[i + 1] - power[i]) * (at - double(i));
+        return 0.5 * toDb(std::max(value, 1e-20));
+    };
+    FineSpectrum fine;
+    for (int n = 0; 20.0 * std::pow(2.0, n / 96.0) <= 20000.0; ++n) {
+        const double at = 20.0 * std::pow(2.0, n / 96.0) * kPowerSize / rate, half = at * (std::pow(2.0, 1.0 / 192.0) - 1.0);
+        double low = db(at), high = low;
+        for (int i = int(std::ceil(at - half)); i <= int(at + half) && size_t(i) < power.size(); ++i) {
+            low = std::min(low, db(i));
+            high = std::max(high, db(i));
+        }
+        fine.low.append(low);
+        fine.high.append(high);
+    }
+    return fine;
+}
+
+QVector<QVector<double>> decaySlices(const QVector<float> &impulse, int peakIndex, int rate) {
+    QVector<QVector<double>> slices;
+    for (int slice = 0; slice < kDecaySlices; ++slice) {
+        const std::vector<double> power = powerFrom(impulse, peakIndex - rate / 200 + slice * kDecayStepMs * rate / 1000,
+                                                    rate / (slice == 0 ? 1000 : 100));
+        QVector<double> points;
+        for (int n = 0; n < kDecayPoints; ++n) {
+            const double at = 20.0 * std::pow(2.0, n / 24.0) * kPowerSize / rate, half = at * (std::pow(2.0, 1.0 / 24.0) - 1.0);
+            double sum = 0.0;
+            int count = 0;
+            for (int i = int(at - half); i <= int(at + half) + 1; ++i, ++count)
+                sum += power[size_t(i)];
+            points.append(0.5 * toDb(std::max(sum / count, 1e-20)));
+        }
+        slices.append(points);
+    }
+    return slices;
+}

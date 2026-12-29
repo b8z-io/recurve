@@ -8,6 +8,7 @@
 #include "timing.h"
 
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
@@ -48,6 +49,8 @@ class Measurer : public QObject {
     // "off", "align" (left with right) or "full" (also lows with highs).
     Q_PROPERTY(QString timing READ timing WRITE setTiming NOTIFY targetChanged)
     Q_PROPERTY(bool canTime READ canTime CONSTANT)
+    // The unsmoothed spectrum behind the curves.
+    Q_PROPERTY(bool showFft READ showFft WRITE setShowFft NOTIFY targetChanged)
     // Correct each speaker by itself, or both alike.
     Q_PROPERTY(bool separate READ separate WRITE setSeparate NOTIFY targetChanged)
     Q_PROPERTY(QVariantMap result READ result NOTIFY resultChanged)
@@ -94,6 +97,8 @@ public:
     bool rightClose() const { return !m_close[1].isEmpty(); }
     QString timing() const { return m_timingMode; }
     void setTiming(const QString &mode);
+    bool showFft() const { return m_showFft; }
+    void setShowFft(bool show);
     bool canTime() const { return m_canTime; }
     void setCanTime(bool can) { m_canTime = can; }
     bool separate() const { return m_separate; }
@@ -103,7 +108,7 @@ public:
     // one map for both speakers, or a left and a right one, each with measured,
     // wanted and corrected, evenly spaced from 20 Hz to 20 kHz. Each also has
     // hints and filters (see analysis.h), each filter's own curve in parts, the
-    // speaker up close, echoes, and late and lateAfter in ms with steady from 0
+    // speaker up close, fft (see FineSpectrum), noise, decay, echoes, and late and lateAfter in ms with steady from 0
     // to 1. Beside curves: timing, what it does in words and numbers.
     QVariantMap result() const { return m_result; }
     const Correction &correction() const { return m_correction; }
@@ -175,6 +180,8 @@ private:
     void workOutTiming();
     QVariantMap explain(bool right, const Correction &correction, const CorrectionSettings &settings) const;
     Response calibrated(Response response) const;
+    const MicCalibration calibration() const;
+    bool readyToMeasure();
     QString impulseFile() const { return m_file + ".impulses"; }
     void saveImpulses() const;
     QJsonObject toJson() const;
@@ -183,8 +190,16 @@ private:
 
     QString m_file;
     QVariantList m_outputs, m_microphones;
-    QString m_output, m_microphone, m_calibrationPath;
-    MicCalibration m_calibration;
+    QString m_output, m_microphone;
+    // Each microphone has its own, by its name.
+    struct MicFile {
+        QString path;
+        MicCalibration calibration;
+    };
+    QMap<QString, MicFile> m_calibrations;
+    // The microphone everything so far was measured with.
+    QString m_measuredWith;
+    bool m_showFft = false;
     double m_levelDb = -30.0;
 
     SweepRecorder m_recorder;

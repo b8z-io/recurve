@@ -59,6 +59,14 @@ Popup {
                 font.pixelSize: 17
             }
             Item { Layout.fillWidth: true }
+            CheckBox {
+                visible: popup.measured
+                text: qsTr("Show FFT")
+                font.pixelSize: 12
+                padding: 0
+                checked: measurer.showFft
+                onToggled: measurer.showFft = checked
+            }
             Label {
                 text: qsTr("Positions measured: %1").arg(measurer.positions)
                 color: popup.faint
@@ -103,7 +111,7 @@ Popup {
                 text: measurer.calibrationName !== "" ? measurer.calibrationName : qsTr("Load file…")
                 onClicked: calibrationPicker.open(qsTr("Microphone calibration file"))
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Use the 90° file with the microphone pointing up, the other one pointing at the speakers.")
+                ToolTip.text: qsTr("UMIK-1: the 90° file with it pointing up. OmniMic: its .omn file. Recurve remembers one for each microphone.")
             }
             Label { text: qsTr("Sweep level"); color: popup.faint; font.pixelSize: 12 }
             RowLayout {
@@ -158,7 +166,7 @@ Popup {
                 font.pixelSize: 11
                 text: measurer.leftClose && measurer.rightClose
                       ? qsTr("Used to correct the drivers and cabinets.")
-                      : qsTr("Mic 50 cm in front, level with the tweeter, pointing up.")
+                      : qsTr("Mic 50 cm in front, level with the tweeter.")
             }
         }
 

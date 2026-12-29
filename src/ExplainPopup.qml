@@ -30,6 +30,8 @@ Popup {
     readonly property var shown: curves[side] || curves[side + "Shared"] || curves.both || ({})
     readonly property var about: ({
         "fit": qsTr("The room against the target. Letters mark what stands out; the list says why and what is done about it."),
+        "fft": qsTr("The raw FFT at your seat, with nothing smoothed. The fine teeth are echoes; they change with every centimetre, so only the broad shape is corrected."),
+        "decay": qsTr("What is left of each bass note as time goes on. A peak that still stands in the last colours is a note the room keeps ringing."),
         "filters": qsTr("Every filter's own shape. Point at one in the list to pick it out."),
         "speaker": qsTr("The speaker without the room, from the sweep up close. Straighter is more neutral."),
         "timing": qsTr("How late each note arrives beyond what its loudness explains. Lower and flatter is tighter."),
@@ -71,8 +73,8 @@ Popup {
             Layout.fillWidth: true
             spacing: 14
             Choice {
-                options: [["fit", qsTr("Fit")], ["filters", qsTr("Filters")], ["speaker", qsTr("Speaker")],
-                          ["timing", qsTr("Timing")], ["check", qsTr("Check")]]
+                options: [["fit", qsTr("Fit")], ["fft", qsTr("FFT")], ["decay", qsTr("Decay")], ["filters", qsTr("Filters")],
+                          ["speaker", qsTr("Speaker")], ["timing", qsTr("Timing")], ["check", qsTr("Check")]]
                 chosen: popup.view
                 onPicked: (key) => popup.view = key
             }
@@ -80,6 +82,14 @@ Popup {
                 options: [["left", qsTr("Left")], ["right", qsTr("Right")]]
                 chosen: popup.side
                 onPicked: (key) => popup.side = key
+            }
+            CheckBox {
+                objectName: "fftBox"
+                visible: popup.view === "fit"
+                text: qsTr("Show FFT")
+                font.pixelSize: 12
+                checked: measurer.showFft
+                onToggled: measurer.showFft = checked
             }
             Item { Layout.fillWidth: true }
             Button {
@@ -114,6 +124,7 @@ Popup {
                 Layout.fillHeight: true
                 data_: popup.shown
                 view: popup.view
+                fine: measurer.showFft
                 chosen: popup.chosen
             }
             ListView {

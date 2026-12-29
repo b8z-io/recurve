@@ -61,7 +61,8 @@ QVariant chooserFilters() {
     qDBusRegisterMetaType<QList<ChooserFilter>>();
 
     return QVariant::fromValue(QList<ChooserFilter>{
-        {FilePicker::tr("Text files"), {{0, "*.txt"}, {0, "*.json"}, {0, "*.csv"}, {0, "*.cal"}}},
+        {FilePicker::tr("Filters and calibrations"), {{0, "*.txt"}, {0, "*.TXT"}, {0, "*.json"}, {0, "*.csv"}, {0, "*.cal"}, {0, "*.CAL"},
+                                         {0, "*.omn"}, {0, "*.OMN"}, {0, "*.omm"}, {0, "*.OMM"}, {0, "*.frd"}}},
         {FilePicker::tr("All files"), {{0, "*"}}},
     });
 }

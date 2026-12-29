@@ -42,6 +42,7 @@ class CorrectionTests : public QObject {
 
 private slots:
     void readsAUmikFile();
+    void readsDaytonFiles();
     void refusesOtherFiles();
     void takesTheMicrophoneOut();
     void flattensRoomPeaks();
@@ -68,6 +69,18 @@ void CorrectionTests::readsAUmikFile() {
     QCOMPARE(calibration.at(10000), 2.0);
     QVERIFY(std::abs(calibration.at(std::sqrt(200.0)) + 2.0) < 1e-9);
     QCOMPARE(calibration.at(24000), 0.5);
+}
+
+// Sensitivity first, in either of two ways, and a phase column.
+void CorrectionTests::readsDaytonFiles() {
+    for (const char *first : {"*1000Hz\t-41.2\r\n", "1000\t-41.2\r\n", "Sens 12.5\r\n"}) {
+        const MicCalibration calibration = parseMicCalibration(
+            QString(first) + "20.00\t-1.5\t0.0\r\n100\t0.0\t0\r\n1000\t0.0\t0\r\n10000\t1.5\t0\r\n20000\t-2.0\t0\r\n");
+        QVERIFY2(calibration.ok, qPrintable(calibration.error));
+        QCOMPARE(calibration.points.size(), 5);
+        QCOMPARE(calibration.at(20), -1.5);
+        QCOMPARE(calibration.at(1000), 0.0);
+    }
 }
 
 void CorrectionTests::refusesOtherFiles() {

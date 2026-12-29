@@ -20,8 +20,8 @@ void FilePicker::open(const QString &title) {
         return;
     }
     const std::wstring heading = (title.isEmpty() ? tr("Import REW filters") : title).toStdWString();
-    const std::wstring texts = tr("Text files").toStdWString(), all = tr("All files").toStdWString();
-    const COMDLG_FILTERSPEC kinds[] = {{texts.c_str(), L"*.txt;*.json;*.csv;*.cal"}, {all.c_str(), L"*.*"}};
+    const std::wstring texts = tr("Filters and calibrations").toStdWString(), all = tr("All files").toStdWString();
+    const COMDLG_FILTERSPEC kinds[] = {{texts.c_str(), L"*.txt;*.json;*.csv;*.cal;*.omn;*.omm;*.frd"}, {all.c_str(), L"*.*"}};
     dialog->SetTitle(heading.c_str());
     dialog->SetFileTypes(2, kinds);
 

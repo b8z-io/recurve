@@ -17,6 +17,7 @@ Item {
 
     Connections {
         target: measurer
+        function onTargetChanged() { canvas.requestPaint() }
         function onResultChanged() { canvas.requestPaint() }
     }
 
@@ -51,7 +52,9 @@ Item {
             ctx.lineTo(w - right, yFor(db))
             ctx.stroke()
             ctx.fillStyle = "#776D66"
-            ctx.fillText((db > 0 ? "+" : "") + db, left - 6, yFor(db))
+            // On a small screen there is no room for all of them.
+            if (plotH > 90 || db % 12 === 0)
+                ctx.fillText((db > 0 ? "+" : "") + db, left - 6, yFor(db))
         }
         var ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
         ctx.textAlign = "center"
@@ -62,6 +65,7 @@ Item {
         }
 
         var curves = measurer.result.curves
+        var fine = measurer.showFft && curves ? (curves[root.side] || {}).fft || (curves[root.side + "Shared"] || {}).fft : undefined
         var result = curves ? (curves.both ? curves.both : curves[root.side]) : undefined
         if (!result) {
             ctx.fillStyle = "#776D66"
@@ -84,6 +88,25 @@ Item {
             ctx.strokeStyle = colour
             ctx.lineWidth = width
             ctx.stroke()
+        }
+        // The unsmoothed spectrum, 96 points to the octave.
+        if (fine) {
+            ctx.beginPath()
+            for (var u = 0; u < fine.high.length; u++) {
+                if (u === 0)
+                    ctx.moveTo(xFor(20), yFor(fine.high[0]))
+                else
+                    ctx.lineTo(xFor(20 * Math.pow(2, u / 96)), yFor(fine.high[u]))
+            }
+            for (u = fine.low.length - 1; u >= 0; u--)
+                ctx.lineTo(xFor(20 * Math.pow(2, u / 96)), yFor(fine.low[u]))
+            ctx.closePath()
+            ctx.globalAlpha = 0.45
+            ctx.fillStyle = ctx.strokeStyle = "#6E8CA8"
+            ctx.lineWidth = 0.8
+            ctx.fill()
+            ctx.stroke()
+            ctx.globalAlpha = 1
         }
         var lines = [[result.measured, "#8A7F78", 1.5, qsTr("Now")],
                      [result.wanted, "#D8B77F", 1.2, qsTr("Target")]]

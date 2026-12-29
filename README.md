@@ -17,8 +17,13 @@ glitches while you drag a value.
 ## What it does
 
 - **Measures your room**: *Measure…* sweeps each speaker, records a measurement
-  microphone and works out the bands, for a flat or a Harman-style target. No
-  other software needed.
+  microphone and works out the bands, for a flat, a warm or a Harman-style
+  target. No other software needed.
+- **Corrects the speakers too**: a sweep up close separates drivers and cabinet
+  from the room, and evens them out up to 15 kHz.
+- **Corrects time as well as tone**: left with right, and lows with highs.
+- **Explains itself**: what the room does, what every filter is for, the raw
+  FFT, how long each note rings, the strongest echoes, and a measured check.
 - **16 parametric bands**, each a peak, low shelf or high shelf.
 - **Left and right apart**: each speaker can have its own 16 bands, or both
   share one set.
@@ -139,52 +144,27 @@ Two pieces keep it out of your way:
 
 ## Measuring with Recurve
 
-You need a measurement microphone and its calibration file. The miniDSP
-**UMIK-1** is the usual choice: USB, and it comes with a file for its own serial
-number. Five positions take about ten minutes.
+You need a USB measurement microphone and its calibration file. Known to work
+are the miniDSP **UMIK-1** and the Dayton Audio **OmniMic V2**, whose `.omn` file
+loads as it is. Recurve remembers a file for each microphone.
 
 1. Pause all music and press `M`. Choose the speakers and the microphone, and
-   load the calibration file: the 90° one with the microphone pointing up.
-2. Put the microphone where your head normally is and press **Measure**. Each
-   speaker plays one rising tone of about five seconds, straight to the
-   hardware and past the current correction. Start with a low sweep level and
-   raise it if Recurve says the bass is lost in the room's noise.
-   If some notes arrive out of step, Recurve asks. That is usually an echo in
-   the room: press **Keep it**. If the tone stuttered, press **Measure again**.
-3. Repeat at four more places around your seat.
-4. Choose **Flat** or **Harman**, and whether each speaker gets its own
-   correction or both share one, and press **Use this**. It is saved as a new
-   preset; the ones you have are left alone.
+   load the calibration file.
+2. Optional, and worth it: with the microphone 50 cm in front of each speaker,
+   press **Measure left** and **Measure right**. That shows the speakers without
+   the room.
+3. Put the microphone where your head normally is and press **Measure**. Repeat
+   at four more places around your seat.
+4. Choose a target, put the microphone back at the seat and press **Check it**
+   to hear and measure the result.
+5. Press **Use this**. It is saved as a new preset; the ones you have are left
+   alone.
 
-The graph shows the room now, the target, and what the correction is predicted
-to do. **Left** and **Right** show each speaker; **Together** gives both the same
-correction. The Harman target has its own bass amount, and **Treble** adds a lift
-above about 4 kHz.
+**[Measuring, timing and the graphs, explained](docs/measuring.md)** has the
+whole process, what every control does, how the timing correction works and how
+to read each graph.
 
-**Stop** or `Escape` silences a sweep at once, and an overloading microphone
-stops it by itself. Peaks and broad dips are corrected up to 500 Hz. Deep
-narrow dips are mostly left: they are cancellations, and EQ cannot fill them.
-The correction never cuts the treble. The measurements stay in
-`~/.config/recurve/measurement.json`, so you can try another target later
-without measuring again.
-
-### The speakers, and time
-
-With the microphone 50 cm in front of a speaker, level with the tweeter and
-still pointing up, **Measure left** and **Measure right** record the speakers
-almost without the room. With both, **Range: Full** also corrects the drivers and
-cabinets, up to 15 kHz.
-
-**Timing** (on Linux from PipeWire 1.6) works on when sound arrives. **L/R** holds back the nearer
-speaker, and turns down the louder one. **Full** also lines up lows with highs
-inside each speaker, which needs three positions, delays everything by 20 ms, and
-only touches what is the same at every position.
-
-**Strength** makes less of the correction, **Soften** cuts gently around 3 kHz.
-**Check it**, with the microphone back at the seat, plays the correction and
-measures it. **Explain…** shows the room, every filter and what it is for, the
-speakers alone, the timing with the strongest echoes, and the check. **Same
-loudness** beside Bypass makes the comparison a fair one.
+[![How a room rings, in Explain](assets/measuring/decay.png)](docs/measuring.md)
 
 ## Using REW instead
 
@@ -286,11 +266,18 @@ between two audio buffers.
 A measurement plays a logarithmic sine sweep straight to the hardware output,
 never louder than −12 dBFS, and divides the recording by it to get the impulse
 response. The positions are averaged, and the bands are fitted to the target up
-to 500 Hz.
+to 500 Hz, or to a flat speaker above that when it was measured up close.
+
+Time is corrected by a filter that changes no level: 8192 taps at 48 kHz, 20 ms
+long before its peak. On Linux it is loaded, with the delays, into `recurve.out`
+while it plays, which needs PipeWire 1.6; on Windows it is a `Convolution` in
+Equalizer APO. Its files are in `~/.local/share/recurve/`, and in Equalizer APO's
+config folder. See [the explanation](docs/measuring.md#timing).
 
 Presets live in `~/.config/recurve/presets/*.json`, with a `right` list when the
 speakers differ; the live state is `~/.config/recurve/state.json`, and the
-measurements are `~/.config/recurve/measurement.json`.
+measurements are `~/.config/recurve/measurement.json`, with the impulse responses
+beside it.
 
 ### Upgrading to 0.4
 
