@@ -10,6 +10,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
@@ -25,10 +26,12 @@ QString registryValue(const char *name) {
     return registry.value(name).toString();
 }
 
-// Through the shell, so Windows can ask for administrator rights.
+// Through the shell, so Windows can ask for administrator rights. In its own
+// folder, because Equalizer APO's programs look for their Qt files from there.
 bool launch(const QString &path) {
     const std::wstring file = QDir::toNativeSeparators(path).toStdWString();
-    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+    const std::wstring folder = QDir::toNativeSeparators(QFileInfo(path).absolutePath()).toStdWString();
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", file.c_str(), nullptr, folder.c_str(), SW_SHOWNORMAL)) > 32;
 }
 
 QString bundledInstaller() {
