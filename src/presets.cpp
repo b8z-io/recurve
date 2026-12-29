@@ -22,6 +22,8 @@ void insertBands(QJsonObject *object, const Preset &preset) {
     object->insert("bands", toArray(preset.bands));
     if (!preset.right.isEmpty())
         object->insert("right", toArray(preset.right));
+    if (!preset.timing.none())
+        object->insert("timing", timingToJson(preset.timing));
 }
 
 QVector<Band> readBands(const QJsonValue &value) {
@@ -101,6 +103,7 @@ bool PresetStore::load(const QString &name, Preset *preset, QString *error) cons
     preset->preamp = object.value("preamp").toDouble(0.0);
     preset->bands = readBands(object.value("bands"));
     preset->right = readBands(object.value("right"));
+    preset->timing = timingFromJson(object.value("timing").toObject());
     return true;
 }
 
@@ -114,7 +117,7 @@ bool PresetStore::remove(const QString &name, QString *error) {
     return true;
 }
 
-bool PresetStore::saveState(const Preset &preset, bool bypass) const {
+bool PresetStore::saveState(const Preset &preset, bool bypass, bool fair, bool timed) const {
     if (!QDir().mkpath(QFileInfo(m_statePath).absolutePath()))
         return false;
 
@@ -122,6 +125,8 @@ bool PresetStore::saveState(const Preset &preset, bool bypass) const {
     object.insert("name", preset.name);
     object.insert("preamp", preset.preamp);
     object.insert("bypass", bypass);
+    object.insert("fair", fair);
+    object.insert("timed", timed);
     insertBands(&object, preset);
 
     QSaveFile file(m_statePath);
@@ -131,7 +136,7 @@ bool PresetStore::saveState(const Preset &preset, bool bypass) const {
     return file.commit();
 }
 
-bool PresetStore::loadState(Preset *preset, bool *bypass) const {
+bool PresetStore::loadState(Preset *preset, bool *bypass, bool *fair, bool *timed) const {
     QFile file(m_statePath);
     if (!file.open(QIODevice::ReadOnly))
         return false;
@@ -143,7 +148,12 @@ bool PresetStore::loadState(Preset *preset, bool *bypass) const {
     preset->preamp = object.value("preamp").toDouble(0.0);
     if (bypass)
         *bypass = object.value("bypass").toBool(false);
+    if (fair)
+        *fair = object.value("fair").toBool(true);
+    if (timed)
+        *timed = object.value("timed").toBool(true);
     preset->bands = readBands(object.value("bands"));
     preset->right = readBands(object.value("right"));
+    preset->timing = timingFromJson(object.value("timing").toObject());
     return !preset->bands.isEmpty();
 }

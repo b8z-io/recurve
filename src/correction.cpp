@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
+#include <vector>
 
 namespace {
 
@@ -27,6 +29,16 @@ constexpr double kMinQ = 0.5;
 constexpr double kMaxCutQ = 8.0;
 constexpr double kMaxBoostQ = 3.0;
 constexpr double kWorthwhileDb = 0.5;
+// Correcting the speaker itself: gently, and only what a third of an octave
+// shows. Bass and speaker hand over between these two.
+constexpr double kSpeakerToHz = 15000.0;
+constexpr double kSpeakerOnlyHz = 500.0;
+constexpr double kSpeakerBoostDb = 3.0;
+constexpr double kSpeakerCutDb = 7.0;
+constexpr double kSpeakerMaxQ = 3.0;
+constexpr int kBandsWithSpeaker = 14;
+constexpr double kSoftenHz = 3200.0;
+constexpr double kSoftenQ = 0.8;
 
 QString tr(const char *text) { return QCoreApplication::translate("Correction", text); }
 
@@ -65,28 +77,48 @@ double errorOf(const QVector<Goal> &goals, const QVector<Band> &bands, int rate)
 
 struct Limits {
     double fromHz, toHz, boostDb, cutDb;
+    bool speaker = false;
 };
 
 // Narrow cuts only hold where the wavelength is long. Higher up they fit one
 // position of the microphone and miss a head that moves.
-double narrowestCut(double freq) {
+double narrowestCut(double freq, bool speaker) {
+    // A speaker's own resonances are the same wherever the head is.
+    if (speaker && freq > kSpeakerOnlyHz)
+        return kSpeakerMaxQ;
     return freq <= 100.0 ? kMaxCutQ : kMaxCutQ * std::pow(100.0 / freq, 0.6);
 }
 
 void keepWithin(Band &band, const Limits &limits) {
     band.freq = std::clamp(band.freq, limits.fromHz, limits.toHz);
     band.gain = std::clamp(band.gain, -limits.cutDb, limits.boostDb);
-    band.q = std::clamp(band.q, kMinQ, band.gain > 0 ? kMaxBoostQ : narrowestCut(band.freq));
+    band.q = std::clamp(band.q, kMinQ, band.gain > 0 ? kMaxBoostQ : narrowestCut(band.freq, limits.speaker));
 }
 
 // Coordinate search: nudge one number at a time, keep what helps, and take
 // smaller steps once nothing does.
 void refine(QVector<Band> &bands, const QVector<Goal> &goals, const Limits &limits, int rate, int rounds) {
+    // What each band does at each goal, so that only the one that moves has to be
+    // worked out again.
+    QVector<QVector<double>> parts;
+    QVector<double> total(goals.size(), 0.0), part(goals.size());
+    const auto shape = [&](const Band &band, QVector<double> &out) {
+        const Biquad biquad = makeBiquad(band.type, rate, band.freq, band.q, band.gain);
+        for (int i = 0; i < goals.size(); ++i)
+            out[i] = band.flat() ? 0.0 : biquadMagnitudeDb(biquad, rate, goals[i].freq);
+    };
+    for (const Band &band : std::as_const(bands)) {
+        shape(band, part);
+        parts.append(part);
+        for (int i = 0; i < goals.size(); ++i)
+            total[i] += part[i];
+    }
     double best = errorOf(goals, bands, rate);
     double step = 1.0;
     for (int round = 0; round < rounds && step > 0.02; ++round) {
         const double before = best;
-        for (Band &band : bands) {
+        for (int n = 0; n < bands.size(); ++n) {
+            Band &band = bands[n];
             for (int which = 0; which < 3; ++which) {
                 for (double sign : {1.0, -1.0}) {
                     const Band old = band;
@@ -97,9 +129,19 @@ void refine(QVector<Band> &bands, const QVector<Goal> &goals, const Limits &limi
                     else
                         band.q *= std::pow(2.0, sign * step / 2.0);
                     keepWithin(band, limits);
-                    const double error = errorOf(goals, bands, rate);
+                    if (band == old)
+                        continue;
+                    shape(band, part);
+                    double error = 0.0;
+                    for (int i = 0; i < goals.size(); ++i) {
+                        const double miss = total[i] - parts[n][i] + part[i] - goals[i].db;
+                        error += goals[i].weight * miss * miss;
+                    }
                     if (error < best) {
                         best = error;
+                        for (int i = 0; i < goals.size(); ++i)
+                            total[i] += part[i] - parts[n][i];
+                        parts[n] = part;
                         break;
                     }
                     band = old;
@@ -192,6 +234,29 @@ Response measuredResponse(const SweepResult &sweep, int rate, const MicCalibrati
     return response;
 }
 
+Response speakerResponse(const QVector<float> &impulse, double arrival, int rate) {
+    constexpr int kSize = 16384;
+    const int from = std::max(0, int(arrival) - rate / 1000), to = int(arrival) + 6 * rate / 1000;
+    const int fade = 3 * rate / 1000;
+    std::vector<std::complex<double>> spectrum(kSize);
+    for (int i = from; i < to && i < impulse.size(); ++i) {
+        const int left = to - i;
+        spectrum[size_t(i - from)] = impulse[i] * (left < fade ? 0.5 - 0.5 * std::cos(M_PI * left / fade) : 1.0);
+    }
+    transform(spectrum, false);
+    Response response;
+    for (const double freq : responseGrid()) {
+        double sum = 0.0;
+        int count = 0;
+        const int a = int(freq * std::pow(2.0, -1.0 / 6.0) * kSize / rate);
+        const int b = std::min(int(freq * std::pow(2.0, 1.0 / 6.0) * kSize / rate) + 1, kSize / 2);
+        for (int i = a; i <= b; ++i, ++count)
+            sum += std::norm(spectrum[size_t(i)]);
+        response.append({freq, 10.0 * std::log10(std::max(sum / count, 1e-20)), freq < kSpeakerFromHz ? 0.0 : 60.0});
+    }
+    return response;
+}
+
 Response averageResponses(const QVector<Response> &responses) {
     if (responses.isEmpty())
         return {};
@@ -222,7 +287,8 @@ double targetDb(const Target &target, double freq) {
     bass.freq = 105.0;
     bass.q = kShelfQ;
     bass.gain = target.bassDb;
-    return bandMagnitudeDb(bass, 48000.0, freq) - std::max(0.0, octaves(1000.0, freq));
+    const double slope = target.shape == Target::Shape::Warm ? 0.5 : 1.0;
+    return bandMagnitudeDb(bass, 48000.0, freq) - slope * std::max(0.0, octaves(1000.0, freq));
 }
 
 Correction correctRoom(const Response &measured, const CorrectionSettings &settings, int rate) {
@@ -259,7 +325,24 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
         result.lowestHz = std::max(result.lowestHz, measured[i + 1].freq);
     }
 
-    const double highest = std::clamp(settings.highestHz, 100.0, kHighHz);
+    const bool speaker = settings.speaker.size() == measured.size();
+    const double highest = speaker ? kSpeakerToHz : std::clamp(settings.highestHz, 100.0, kHighHz);
+    // What a flat speaker would need, around its own middle.
+    QVector<double> flat(measured.size(), 0.0);
+    if (speaker) {
+        double middle = 0.0;
+        int counted = 0;
+        for (const ResponsePoint &point : settings.speaker) {
+            if (point.freq >= 500.0 && point.freq <= 5000.0) {
+                middle += point.db;
+                ++counted;
+            }
+        }
+        middle /= counted;
+        for (int i = 0; i < measured.size(); ++i)
+            flat[i] = std::clamp(middle - settings.speaker[i].db, -kSpeakerCutDb,
+                                 measured[i].freq > 10000.0 ? 1.5 : kSpeakerBoostDb);
+    }
     QVector<Goal> goals;
     int trusted = 0, inRange = 0;
     for (int i = 0; i < measured.size(); ++i) {
@@ -279,15 +362,21 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
                 goal.db = std::clamp(wanted - octave[i], 0.0, goal.db);
             goal.db = std::min(goal.db, std::max(shape, 0.0) + kMostFillDb);
             goal.db = std::clamp(goal.db, -settings.maxCutDb, settings.maxBoostDb);
-            if (point.freq >= result.lowestHz)
+            if (speaker && point.freq > kSpeakerFromHz) {
+                const double share = std::clamp(octaves(kSpeakerFromHz, point.freq)
+                                                    / octaves(kSpeakerFromHz, kSpeakerOnlyHz), 0.0, 1.0);
+                goal.db += share * (flat[i] - goal.db);
+            }
+            if (point.freq >= result.lowestHz && point.freq <= kSpeakerOnlyHz)
                 ++inRange;
             if (point.freq < result.lowestHz)
                 // Hold it still, but only loosely: noise may not steer the fit.
                 goal = {point.freq, point.clearDb < kTrustedDb ? 0.0 : std::min(goal.db, 0.0), 0.3};
-            else if (point.clearDb < kTrustedDb)
+            else if (point.clearDb < kTrustedDb && (!speaker || point.freq < kSpeakerOnlyHz))
                 goal.weight = 0.0;
-            else
+            else if (point.freq <= kSpeakerOnlyHz)
                 ++trusted;
+            goal.db *= std::clamp(settings.strength, 0.0, 1.0);
         }
         goals.append(goal);
     }
@@ -296,8 +385,9 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
         return result;
     }
 
-    const Limits limits{kLowHz, highest, settings.maxBoostDb, settings.maxCutDb};
-    const int most = std::min(settings.maxBands, kMaxBands - (settings.trebleDb > 0.0 ? 1 : 0));
+    const Limits limits{kLowHz, highest, settings.maxBoostDb, settings.maxCutDb, speaker};
+    const int most = std::min(speaker ? kBandsWithSpeaker : settings.maxBands,
+                              kMaxBands - (settings.trebleDb > 0.0 ? 1 : 0) - (settings.softenDb > 0.0 ? 1 : 0));
     QVector<Band> bands;
     double error = errorOf(goals, bands, rate);
     QVector<int> tried; // starting points that led nowhere
@@ -367,6 +457,8 @@ Correction correctRoom(const Response &measured, const CorrectionSettings &setti
             ++i;
         }
     }
+    if (settings.softenDb > 0.0)
+        bands.append({true, BandType::Peaking, kSoftenHz, -std::min(settings.softenDb, 6.0), kSoftenQ});
     if (settings.trebleDb > 0.0) {
         Band treble;
         treble.enabled = true;

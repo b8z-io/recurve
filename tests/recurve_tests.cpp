@@ -23,6 +23,16 @@ private slots:
         QVERIFY(same.contains("Filter: ON PK Fc 4000.00 Hz Gain -3.14 dB Q 5.5800\r\n"));
         QVERIFY(!same.contains("Channel: L"));
 
+        Timing timing;
+        timing.leftDelayMs = 0.42;
+        timing.rightTrimDb = -2.0;
+        const QByteArray timed = apoCurve({peak}, {peak}, 0, timing, "x");
+        QVERIFY2(timed.contains("Channel: L\r\nDelay: 0.42 ms\r\nFilter") && timed.contains("Channel: R\r\nPreamp: -2.00 dB\r\nFilter"),
+                 timed.constData());
+        QVERIFY(!timed.contains("Convolution"));
+        timing.left = timing.right = QVector<double>(240, 0.0);
+        QVERIFY(apoCurve({peak}, {peak}, 0, timing, "x").contains(
+            "If: sampleRate == 48000\r\nChannel: L\r\nConvolution: x-48000-left.wav\r\nChannel: R\r\nConvolution: x-48000-right.wav\r\nEndIf:"));
         const QByteArray split = apoCurve({peak}, {low}, 0);
         QVERIFY(!split.contains("Preamp"));
         QVERIFY(split.indexOf("PK") > split.indexOf("Channel: L") && split.indexOf("PK") < split.indexOf("Channel: R"));

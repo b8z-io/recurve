@@ -5,6 +5,13 @@
 #include <QString>
 #include <QVector>
 
+#include <complex>
+#include <vector>
+
+// Fourier transform in place; the size must be a power of two. The inverse
+// divides by it.
+void transform(std::vector<std::complex<double>> &x, bool inverse);
+
 struct SweepSpec {
     int rate = 48000;
     double startHz = 10.0;

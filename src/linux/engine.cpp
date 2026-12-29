@@ -263,12 +263,15 @@ QString AudioEngine::state() const {
     return !connected() ? QStringLiteral("offline") : hasSink() ? QStringLiteral("live") : QStringLiteral("missing");
 }
 
-void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, double preamp) {
+// The filter chain in the PipeWire daemon has no place for a delay yet.
+bool AudioEngine::alignsTime() { return false; }
+
+void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, double preamp, const Timing &timing) {
     QVector<QPair<QString, double>> controls;
     controls.reserve(2 * (kMaxBands * 9 + 1));
     // An engine from before the speakers were separate has only the left
     // names, plays them on both sides and ignores the rest.
-    const auto side = [&](const QVector<Band> &bands, const QString &prefix, const QString &preampName) {
+    const auto side = [&](const QVector<Band> &bands, const QString &prefix, const QString &preampName, double trim) {
         for (int i = 0; i < bands.size(); ++i) {
             const Band &band = bands[i];
             const QString base = prefix + QString::number(i);
@@ -286,10 +289,10 @@ void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, do
             node("hs", BandType::HighShelf);
         }
         // A high shelf at DC is a pure gain, which is exactly what a preamp is.
-        controls.append({preampName + ":Gain", preamp});
+        controls.append({preampName + ":Gain", preamp + trim});
     };
-    side(left, QStringLiteral("b"), QStringLiteral("pre"));
-    side(right, QStringLiteral("r"), QStringLiteral("rpre"));
+    side(left, QStringLiteral("b"), QStringLiteral("pre"), timing.leftTrimDb);
+    side(right, QStringLiteral("r"), QStringLiteral("rpre"), timing.rightTrimDb);
 
     if (!d->loop || !d->node)
         return;

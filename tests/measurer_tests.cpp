@@ -6,6 +6,7 @@
 
 #include "dsp.h"
 #include "measurer.h"
+#include "pretend_room.h"
 #include "simulated_pipewire.h"
 
 namespace {
@@ -65,6 +66,10 @@ private slots:
     void listsOnlyRealDevices();
     void neverSweepsTooLoud();
     void asksAboutADoubtfulPosition();
+    void linesUpTheSpeakers();
+    void correctsTheSpeakerItself();
+    void strengthScalesIt();
+    void timesLeftAgainstRight();
 
 private:
     QString file(const char *name) const { return m_files.filePath(name); }
@@ -90,7 +95,7 @@ void MeasurerTests::measuresBothSpeakersAndCorrects() {
     QVERIFY(measurer.busy());
     QTRY_VERIFY_WITH_TIMEOUT(!measurer.busy(), 30000);
     QVERIFY2(measurer.error().isEmpty(), qPrintable(measurer.error()));
-    QCOMPARE(states, QStringList({"waiting", "left", "right", "idle"}));
+    QCOMPARE(states, QStringList({"waiting", "left", "right", "timing", "idle"}));
     QCOMPARE(measurer.positions(), 1);
 
     // Each speaker by itself: its own peak, and not the other's.
@@ -296,6 +301,120 @@ void MeasurerTests::asksAboutADoubtfulPosition() {
     measurer.review(odd, odd);
     QCOMPARE(measurer.positions(), 0);
     QVERIFY(measurer.question().contains("Right speaker"));
+}
+
+void MeasurerTests::linesUpTheSpeakers() {
+    const QString path = file("timing.json");
+    Timing kept;
+    {
+        Measurer measurer(nullptr, path);
+        measurer.setGap({true, 0.42, 10.0, false});
+        for (int i = 0; i < 2; ++i)
+            measurer.addPosition(PretendRoom{true, i}.measure(), PretendRoom{true, i}.measure(1.26));
+        // Two positions cannot tell the speaker from the room.
+        QVERIFY(!measurer.correctionTiming().phase());
+        measurer.addPosition(PretendRoom{true, 2}.measure(), PretendRoom{true, 2}.measure(1.26));
+        QVERIFY2(measurer.result().value("ok").toBool(), qPrintable(measurer.result().value("error").toString()));
+        kept = measurer.correctionTiming();
+        QVERIFY2(kept.phase(), qPrintable(measurer.result().value("timing").toString()));
+        // The right one is later, so the left one waits; and louder, so it comes down.
+        QCOMPARE(kept.leftDelayMs, 0.42);
+        QCOMPARE(kept.rightDelayMs, 0.0);
+        QCOMPARE(kept.leftTrimDb, 0.0);
+        QVERIFY(std::abs(kept.rightTrimDb + 2.0) < 0.35);
+        // Bass comes late here, so it is what must come sooner.
+        QVERIFY(kept.left[qRound(24 * std::log2(90 / 20.0))] < -2.0);
+        QVERIFY(std::abs(kept.left[qRound(24 * std::log2(8000 / 20.0))]) < 0.05);
+
+        // What is played by the check is in line, too.
+        QVector<float> impulse(kKeptLength, 0.0f);
+        const SweepResult seat = PretendRoom{false, 0}.measure();
+        for (int i = 0; i < kKeptLength; ++i)
+            impulse[i] = seat.impulse[seat.peakIndex - kKeptBefore + i];
+        const Lateness before = lateness({impulse}, 48000);
+        const Lateness after = lateness({measurer.corrected(impulse, false).mid(960, kKeptLength)}, 48000);
+        QVERIFY2(spread(after) < 0.6 * spread(before), qPrintable(QString("%1 %2").arg(spread(before)).arg(spread(after))));
+
+        measurer.setTiming("align");
+        QTRY_VERIFY(!measurer.correctionTiming().phase());
+        QCOMPARE(measurer.correctionTiming().leftDelayMs, 0.42);
+        measurer.setTiming("off");
+        QTRY_VERIFY(measurer.correctionTiming().none());
+        measurer.setTiming("full");
+        QTRY_VERIFY(measurer.correctionTiming() == kept);
+        measurer.check(); // no devices: says so, plays nothing
+        QVERIFY(!measurer.busy() && !measurer.error().isEmpty());
+        measurer.addCheck(PretendRoom{true, 0}.measure(), PretendRoom{true, 0}.measure());
+        QVERIFY(measurer.result().value("checked").toBool());
+        QVERIFY(measurer.saveReport(m_files.path()).contains("Recurve report"));
+        QVERIFY(!QDir(m_files.path()).entryList({"Recurve report*.json"}).isEmpty());
+        QTest::qWait(150);
+    }
+    Measurer again(nullptr, path);
+    QCOMPARE(again.positions(), 3);
+    QVERIFY(again.correctionTiming() == kept);
+    again.setCanTime(false);
+    again.setStrength(95);
+    QTRY_VERIFY(!again.correctionTiming().phase());
+    again.startOver();
+    QVERIFY(Measurer(nullptr, path).correctionTiming().none());
+}
+
+void MeasurerTests::correctsTheSpeakerItself() {
+    Measurer measurer(nullptr, file("close.json"));
+    measurer.addPosition(PretendRoom{true, 0}.measure(), PretendRoom{true, 0}.measure());
+    const auto at3k = [&] { return responseDb(measurer.correction().bands, 0.0, false, 48000, 3200); };
+    QVERIFY(std::abs(at3k()) < 1.0);
+    measurer.addClose(0, PretendRoom{false, 0}.measure());
+    QVERIFY(std::abs(at3k()) < 1.0); // one is not enough
+    measurer.addClose(1, PretendRoom{false, 0}.measure());
+    QVERIFY(measurer.result().value("full").toBool());
+    QVERIFY2(at3k() < -3.0 && at3k() > -6.5, qPrintable(QString::number(at3k())));
+    QVERIFY(std::abs(responseDb(measurer.correction().bands, 0.0, false, 48000, 900)) < 1.5);
+    const QVariantMap left = measurer.result().value("curves").toMap().value("left").toMap();
+    QCOMPARE(left.value("filters").toList().size(), measurer.correction().bands.size());
+    QString said;
+    for (const QVariant &hint : left.value("hints").toList())
+        said += hint.toMap().value("title").toString() + "; ";
+    QVERIFY2(said.contains("Boom at 6") && said.contains("speaker is loud"), qPrintable(said));
+    measurer.setFullRange(false);
+    QTRY_VERIFY(std::abs(at3k()) < 1.0);
+}
+
+void MeasurerTests::strengthScalesIt() {
+    Measurer measurer(nullptr, file("strength.json"));
+    measurer.addPosition(PretendRoom{true, 0}.measure(), PretendRoom{true, 0}.measure());
+    const auto at67 = [&] { return responseDb(measurer.correction().bands, 0.0, false, 48000, 67); };
+    const double whole = at67();
+    QVERIFY(whole < -6.0);
+    measurer.setStrength(50);
+    QTRY_VERIFY2(std::abs(at67() - whole / 2) < 1.5, qPrintable(QString("%1 %2").arg(whole).arg(at67())));
+    measurer.setStrength(0);
+    QTRY_VERIFY(measurer.correction().bands.isEmpty());
+    measurer.setSoftenDb(3);
+    QTRY_COMPARE(measurer.correction().bands.size(), 1);
+}
+
+void MeasurerTests::timesLeftAgainstRight() {
+    const Turns turns = makeTurns(48000, -20);
+    const int lead = 24000, late = 1500, right = 31; // samples
+    QVector<float> recording(lead + turns.sound.size() + 96000, 0.0f);
+    for (const bool upsideDown : {false, true}) {
+        recording.fill(0.0f);
+        for (int i = 0; i < turns.sound.size(); ++i) {
+            const bool side = i >= turns.rightFrom && i < turns.rightTo;
+            const float value = 0.1f * turns.sound[i] * (side && upsideDown ? -1 : 1);
+            recording[lead + late + i + (side ? right : 0)] += value;
+            recording[lead + late + i + (side ? right : 0) + 140] += 0.6f * value;
+        }
+        const Gap gap = analyseTurns(recording, lead, 48000);
+        QVERIFY(gap.ok);
+        QVERIFY2(std::abs(gap.rightLaterMs - right / 48.0) < 0.01, qPrintable(QString::number(gap.rightLaterMs)));
+        QVERIFY(std::abs(gap.driftPpm) < 2);
+        QCOMPARE(gap.inverted, upsideDown);
+    }
+    recording.fill(0.0f);
+    QVERIFY(!analyseTurns(recording, lead, 48000).ok);
 }
 
 QTEST_GUILESS_MAIN(MeasurerTests)

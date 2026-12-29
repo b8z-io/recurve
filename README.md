@@ -149,6 +149,24 @@ The correction never cuts the treble. The measurements stay in
 `~/.config/recurve/measurement.json`, so you can try another target later
 without measuring again.
 
+### The speakers, and time
+
+With the microphone 50 cm in front of a speaker, level with the tweeter and
+still pointing up, **Measure left** and **Measure right** record the speakers
+almost without the room. With both, **Range: Full** also corrects the drivers and
+cabinets, up to 15 kHz.
+
+On Windows, **Timing** works on when sound arrives. **L/R** holds back the nearer
+speaker, and turns down the louder one. **Full** also lines up lows with highs
+inside each speaker, which needs three positions, delays everything by 20 ms, and
+only touches what is the same at every position.
+
+**Strength** makes less of the correction, **Soften** cuts gently around 3 kHz.
+**Check it**, with the microphone back at the seat, plays the correction and
+measures it. **Explain…** shows the room, every filter and what it is for, the
+speakers alone, the timing with the strongest echoes, and the check. **Same
+loudness** beside Bypass makes the comparison a fair one.
+
 ## Using REW instead
 
 You do not need REW, but if you already use it, or want its deeper analysis,

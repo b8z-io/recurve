@@ -6,8 +6,10 @@
 #include "apoconfig.h"
 #include "devices.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
 #include <QSettings>
 #include <QThread>
 #include <QTimer>
@@ -55,6 +57,7 @@ struct AudioEngine::Private {
     QString folder;
     QString state = QStringLiteral("missing");
     QByteArray played;
+    QByteArray filters; // the name of the phase filters written last
 
     QString main() const { return folder + "/config.txt"; }
     QString ours() const { return folder + "/" + kApoFile; }
@@ -106,15 +109,43 @@ int AudioEngine::sinkId() const { return hasSink() ? 1 : -1; }
 
 QString AudioEngine::state() const { return d->state; }
 
-void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, double preamp) {
+bool AudioEngine::alignsTime() { return true; }
+
+void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, double preamp, const Timing &timing) {
     if (d->folder.isEmpty())
         return;
-    const QByteArray text = apoCurve(left, right, preamp);
+    // Named after what is in them, so Equalizer APO never reads half of a new
+    // one: the files come first, then the text that asks for them.
+    QByteArray name;
+    if (timing.phase()) {
+        const QByteArray what = QJsonDocument(timingToJson({0, 0, 0, 0, timing.left, timing.right})).toJson(QJsonDocument::Compact);
+        name = "recurve-phase-" + QCryptographicHash::hash(what, QCryptographicHash::Sha1).toHex().left(10);
+        for (const int rate : kApoRates) {
+            for (const bool side : {false, true}) {
+                const QString path = d->folder + "/" + apoFilterFile(name, rate, side);
+                if (QFile::exists(path) && name == d->filters)
+                    continue;
+                if (!write(path, wavFile(phaseFilter(side ? timing.right : timing.left, rate), rate))) {
+                    emit failed(tr("Could not write %1").arg(QDir::toNativeSeparators(path)));
+                    return;
+                }
+            }
+        }
+        d->filters = name;
+    }
+    const QByteArray text = apoCurve(left, right, preamp, timing, name);
     if (text == d->played && QFile::exists(d->ours()))
         return;
-    if (write(d->ours(), text))
+    if (write(d->ours(), text)) {
         d->played = text;
-    else
+        // Those of earlier corrections. The current ones stay, for a quick
+        // return from bypass.
+        const QDir folder(d->folder);
+        for (const QString &old : folder.entryList({"recurve-phase-*.wav"}, QDir::Files)) {
+            if (!old.startsWith(QString::fromLatin1(d->filters)) || d->filters.isEmpty())
+                QFile::remove(folder.filePath(old));
+        }
+    } else
         emit failed(tr("Could not write %1").arg(QDir::toNativeSeparators(d->ours())));
 }
 

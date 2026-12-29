@@ -60,13 +60,18 @@ struct SweepRecorder::Run {
 
     // Hands the next frames to write(i, left, right).
     template <typename Write> void play(int frames, Write write) {
-        const bool left = request.channel != Channel::Right;
-        const bool right = request.channel != Channel::Left;
+        const bool turns = request.channel == Channel::Turns;
+        bool left = request.channel != Channel::Right;
+        bool right = request.channel != Channel::Left;
         const bool begin = capturedCount.load(std::memory_order_acquire) >= lead;
         const bool quiet = silenced.load();
         int at = playedCount.load(std::memory_order_relaxed);
         for (int i = 0; i < frames; ++i) {
             float value = 0.0f;
+            if (turns) {
+                right = at >= request.rightFrom && at < request.rightTo;
+                left = !right;
+            }
             if (begin && !quiet && at < soundSize)
                 value = std::clamp(sound[at++], -kLoudest, kLoudest);
             write(i, left ? value : 0.0f, right ? value : 0.0f);

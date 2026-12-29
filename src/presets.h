@@ -2,6 +2,7 @@
 #pragma once
 
 #include "band.h"
+#include "timing.h"
 
 #include <QString>
 #include <QStringList>
@@ -13,6 +14,7 @@ struct Preset {
     QVector<Band> bands;
     // The right speaker, when it differs; then bands is the left one alone.
     QVector<Band> right;
+    Timing timing;
 };
 
 class PresetStore {
@@ -26,8 +28,8 @@ public:
     bool load(const QString &name, Preset *preset, QString *error = nullptr) const;
     bool remove(const QString &name, QString *error = nullptr);
 
-    bool saveState(const Preset &preset, bool bypass = false) const;
-    bool loadState(Preset *preset, bool *bypass = nullptr) const;
+    bool saveState(const Preset &preset, bool bypass = false, bool fair = true, bool timed = true) const;
+    bool loadState(Preset *preset, bool *bypass = nullptr, bool *fair = nullptr, bool *timed = nullptr) const;
 
     // A preset name is also a file name, so keep it to something a shell and a
     // file system both like.

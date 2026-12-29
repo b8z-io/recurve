@@ -11,7 +11,8 @@ Popup {
     width: Math.min(parent ? parent.width - 32 : 900, 900)
     modal: true
     focus: true
-    padding: 20
+    padding: 16
+    height: Math.min(implicitHeight, parent ? parent.height - 16 : 760)
     // A stray click must not throw a measurement away; Escape stops the sound.
     closePolicy: Popup.CloseOnEscape
     background: Rectangle {
@@ -37,6 +38,8 @@ Popup {
     onOpened: measurer.refreshDevices()
     onClosed: measurer.stop()
 
+    ExplainPopup { id: explain; objectName: "explainPopup" }
+
     function indexOf(devices, name) {
         for (var i = 0; i < devices.length; i++)
             if (devices[i].name === name)
@@ -45,8 +48,8 @@ Popup {
     }
 
     ColumnLayout {
-        width: parent.width
-        spacing: 10
+        anchors.fill: parent
+        spacing: 8
 
         RowLayout {
             Layout.fillWidth: true
@@ -132,6 +135,33 @@ Popup {
             }
         }
 
+        // The speakers without the room. Optional, and best done first.
+        RowLayout {
+            Layout.fillWidth: true
+            enabled: !measurer.busy
+            spacing: 10
+            Label { text: qsTr("Speakers up close"); color: popup.faint; font.pixelSize: 12 }
+            Button {
+                objectName: "closeLeftButton"
+                text: measurer.leftClose ? qsTr("Left ✓") : qsTr("Measure left")
+                onClicked: measurer.measureClose("left")
+            }
+            Button {
+                objectName: "closeRightButton"
+                text: measurer.rightClose ? qsTr("Right ✓") : qsTr("Measure right")
+                onClicked: measurer.measureClose("right")
+            }
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                color: popup.faint
+                font.pixelSize: 11
+                text: measurer.leftClose && measurer.rightClose
+                      ? qsTr("Used to correct the drivers and cabinets.")
+                      : qsTr("Mic 50 cm in front, level with the tweeter, pointing up.")
+            }
+        }
+
         // What to do now, or what is happening.
         Rectangle {
             Layout.fillWidth: true
@@ -160,6 +190,7 @@ Popup {
                             : measurer.state === "waiting" ? qsTr("Keep quiet. The sweep is about to start…")
                             : measurer.state === "left" ? qsTr("Left speaker…")
                             : measurer.state === "right" ? qsTr("Right speaker…")
+                            : measurer.state === "timing" ? qsTr("Three short chirps, to time left against right…")
                             : popup.places[Math.min(measurer.positions, popup.places.length - 1)]
                     }
                     ProgressBar {
@@ -174,7 +205,7 @@ Popup {
                         elide: Text.ElideRight
                         font.pixelSize: 11
                         color: popup.faint
-                        text: popup.asking ? qsTr("Usually just the room's echo. If you heard the tone stutter, measure again.")
+                        text: popup.asking ? measurer.questionHint
                             : measurer.advice !== "" ? measurer.advice
                             : qsTr("Pause all music first. You will hear a rising tone from each speaker.")
                     }
@@ -205,7 +236,9 @@ Popup {
         RoomCurve {
             side: sides.shown
             Layout.fillWidth: true
-            Layout.preferredHeight: 230
+            Layout.fillHeight: true
+            Layout.minimumHeight: 90
+            Layout.preferredHeight: 200
         }
 
         RowLayout {
@@ -216,7 +249,7 @@ Popup {
 
             Label { text: qsTr("Target"); color: popup.faint; font.pixelSize: 12 }
             Choice {
-                options: [["flat", qsTr("Flat")], ["harman", qsTr("Harman")]]
+                options: [["flat", qsTr("Flat")], ["warm", qsTr("Warm")], ["harman", qsTr("Harman")]]
                 chosen: measurer.target
                 onPicked: (key) => measurer.target = key
             }
@@ -233,9 +266,9 @@ Popup {
                 }
             }
             ToneSlider {
-                visible: measurer.target === "harman"
+                visible: measurer.target !== "flat"
                 text: qsTr("Bass")
-                hint: qsTr("How much bass the Harman target asks for.")
+                hint: qsTr("How much bass the target asks for.")
                 low: 0
                 high: 10
                 gain: measurer.bassDb
@@ -243,11 +276,52 @@ Popup {
             }
             ToneSlider {
                 text: qsTr("Treble")
-                hint: qsTr("Added above about 4 kHz. The correction itself never cuts treble.")
+                hint: qsTr("Added above about 4 kHz, on top of the correction.")
                 low: 0
                 high: 6
                 gain: measurer.trebleDb
                 onMoved: (v) => measurer.trebleDb = v
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            enabled: popup.measured && !measurer.busy
+            opacity: enabled ? 1 : 0.4
+            spacing: 10
+
+            Label { text: qsTr("Range"); color: popup.faint; font.pixelSize: 12 }
+            Choice {
+                options: [["bass", qsTr("Bass")], ["full", qsTr("Full")]]
+                chosen: measurer.fullRange && measurer.leftClose && measurer.rightClose ? "full" : "bass"
+                enabled: measurer.leftClose && measurer.rightClose
+                opacity: enabled ? 1 : 0.5
+                onPicked: (key) => measurer.fullRange = key === "full"
+            }
+            Label { visible: measurer.canTime; text: qsTr("Timing"); color: popup.faint; font.pixelSize: 12 }
+            Choice {
+                visible: measurer.canTime
+                options: [["off", qsTr("Off")], ["align", qsTr("L/R")], ["full", qsTr("Full", "all the timing there is")]]
+                chosen: measurer.timing
+                onPicked: (key) => measurer.timing = key
+            }
+            ToneSlider {
+                text: qsTr("Strength")
+                hint: qsTr("How much of the correction to make. Less keeps more of the room's own character.")
+                low: 0
+                high: 100
+                step: 5
+                unit: "%"
+                gain: measurer.strength
+                onMoved: (v) => measurer.strength = v
+            }
+            ToneSlider {
+                text: qsTr("Soften")
+                hint: qsTr("A broad cut around 3 kHz, where harshness lives.")
+                low: 0
+                high: 6
+                gain: measurer.softenDb
+                onMoved: (v) => measurer.softenDb = v
             }
         }
 
@@ -281,6 +355,22 @@ Popup {
                     running: armed
                     onTriggered: armed = false
                 }
+            }
+            Button {
+                objectName: "checkButton"
+                visible: popup.measured && !measurer.busy
+                enabled: measurer.result.ok === true
+                text: qsTr("Check it")
+                onClicked: measurer.check()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("With the microphone at your seat: plays the correction and measures it")
+            }
+            Button {
+                objectName: "explainButton"
+                visible: popup.measured
+                enabled: measurer.result.ok === true
+                text: qsTr("Explain…")
+                onClicked: explain.open()
             }
             Button {
                 text: qsTr("Close")

@@ -5,7 +5,9 @@
 #include "correction.h"
 #include "recorder.h"
 #include "sweep.h"
+#include "timing.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
@@ -22,20 +24,30 @@ class Measurer : public QObject {
     Q_PROPERTY(QString calibrationName READ calibrationName NOTIFY setupChanged)
     Q_PROPERTY(double levelDb READ levelDb WRITE setLevelDb NOTIFY setupChanged)
 
-    // "idle", "waiting" (about to start), "left" or "right" (playing)
+    // "idle", "waiting" (about to start), "left", "right" or "timing" (playing)
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
     // Not empty when a position waits for keep() or a new measure().
     Q_PROPERTY(QString question READ question NOTIFY questionChanged)
+    Q_PROPERTY(QString questionHint READ questionHint NOTIFY questionChanged)
     // About the last position: is the level right?
     Q_PROPERTY(QString advice READ advice NOTIFY resultChanged)
     Q_PROPERTY(int positions READ positions NOTIFY resultChanged)
 
-    Q_PROPERTY(QString target READ target WRITE setTarget NOTIFY targetChanged) // "flat", "harman"
+    Q_PROPERTY(QString target READ target WRITE setTarget NOTIFY targetChanged) // "flat", "warm", "harman"
     Q_PROPERTY(double bassDb READ bassDb WRITE setBassDb NOTIFY targetChanged)
     Q_PROPERTY(double trebleDb READ trebleDb WRITE setTrebleDb NOTIFY targetChanged)
+    Q_PROPERTY(double softenDb READ softenDb WRITE setSoftenDb NOTIFY targetChanged)
+    Q_PROPERTY(double strength READ strength WRITE setStrength NOTIFY targetChanged) // percent
+    // Correct above the bass too, from the sweeps taken up close.
+    Q_PROPERTY(bool fullRange READ fullRange WRITE setFullRange NOTIFY targetChanged)
+    Q_PROPERTY(bool leftClose READ leftClose NOTIFY resultChanged)
+    Q_PROPERTY(bool rightClose READ rightClose NOTIFY resultChanged)
+    // "off", "align" (left with right) or "full" (also lows with highs).
+    Q_PROPERTY(QString timing READ timing WRITE setTiming NOTIFY targetChanged)
+    Q_PROPERTY(bool canTime READ canTime CONSTANT)
     // Correct each speaker by itself, or both alike.
     Q_PROPERTY(bool separate READ separate WRITE setSeparate NOTIFY targetChanged)
     Q_PROPERTY(QVariantMap result READ result NOTIFY resultChanged)
@@ -62,6 +74,7 @@ public:
     double progress() const { return m_progress; }
     QString error() const { return m_error; }
     QString question() const { return m_question; }
+    QString questionHint() const;
     QString advice() const { return m_advice; }
     int positions() const { return int(m_positions.size()); }
 
@@ -71,21 +84,43 @@ public:
     void setBassDb(double gain);
     double trebleDb() const { return m_settings.trebleDb; }
     void setTrebleDb(double gain);
+    double softenDb() const { return m_settings.softenDb; }
+    void setSoftenDb(double cut);
+    double strength() const { return 100.0 * m_settings.strength; }
+    void setStrength(double percent);
+    bool fullRange() const { return m_fullRange; }
+    void setFullRange(bool full);
+    bool leftClose() const { return !m_close[0].isEmpty(); }
+    bool rightClose() const { return !m_close[1].isEmpty(); }
+    QString timing() const { return m_timingMode; }
+    void setTiming(const QString &mode);
+    bool canTime() const { return m_canTime; }
+    void setCanTime(bool can) { m_canTime = can; }
     bool separate() const { return m_separate; }
     void setSeparate(bool separate);
 
     // ok, error, bands, preamp, before and after (mean error in dB), and curves:
     // one map for both speakers, or a left and a right one, each with measured,
-    // wanted and corrected, evenly spaced from 20 Hz to 20 kHz.
+    // wanted and corrected, evenly spaced from 20 Hz to 20 kHz. Each also has
+    // hints and filters (see analysis.h), each filter's own curve in parts, the
+    // speaker up close, echoes, and late and lateAfter in ms with steady from 0
+    // to 1. Beside curves: timing, what it does in words and numbers.
     QVariantMap result() const { return m_result; }
     const Correction &correction() const { return m_correction; }
     const Correction &rightCorrection() const { return m_right; }
+    const Timing &correctionTiming() const { return m_timing; }
 
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void loadCalibration(const QUrl &url);
     Q_INVOKABLE void clearCalibration();
     // Left, then right, as one more position.
     Q_INVOKABLE void measure();
+    // One speaker with the microphone about 50 cm in front of it.
+    Q_INVOKABLE void measureClose(const QString &side);
+    // Plays the correction and measures what became of it, at the first position.
+    Q_INVOKABLE void check();
+    // Everything there is, for a closer look elsewhere. Returns where it went.
+    Q_INVOKABLE QString saveReport(const QString &folder = {});
     // Silent at once; the position being measured is dropped.
     Q_INVOKABLE void stop();
     // Accepts the position in question, and others like it until startOver():
@@ -100,6 +135,11 @@ public:
     void review(const SweepResult &left, const SweepResult &right);
     // The two sweeps of one position, from analyseSweep().
     void addPosition(const SweepResult &left, const SweepResult &right);
+    void addClose(int side, const SweepResult &sweep);
+    void addCheck(const SweepResult &left, const SweepResult &right);
+    void setGap(const Gap &gap);
+    // What the check plays: the sweep as the correction would change it.
+    QVector<float> corrected(const QVector<float> &sound, bool right) const;
 
     void setStartDelay(int milliseconds) { m_startDelay = milliseconds; }
 
@@ -115,19 +155,29 @@ signals:
     void targetChanged();
     void resultChanged();
     void ready(const QString &name, const QVector<Band> &bands, const QVector<Band> &right,
-               double preamp);
+               double preamp, const Timing &timing);
 
 private:
     // Without the microphone's calibration, so that can still change.
     struct Position {
         Response left, right;
+        QVector<float> leftImpulse, rightImpulse; // empty when from an older version
     };
+    enum class Job { Position, Close, Check };
 
     void setState(const QString &state, const QString &error = {});
     void ask(const QString &question);
+    void begin(Job job);
+    void forgetCheck();
     void playNext();
     void onFinished(const QVector<float> &recording, int lead);
     void workOut();
+    void workOutTiming();
+    QVariantMap explain(bool right, const Correction &correction, const CorrectionSettings &settings) const;
+    Response calibrated(Response response) const;
+    QString impulseFile() const { return m_file + ".impulses"; }
+    void saveImpulses() const;
+    QJsonObject toJson() const;
     void load();
     void save() const;
 
@@ -139,7 +189,7 @@ private:
 
     SweepRecorder m_recorder;
     SweepSpec m_spec;
-    SweepResult m_left;
+    SweepResult m_left, m_rightSweep;
     SweepResult m_askedLeft, m_askedRight; // while there is a question
     bool m_keepsDoubts = false;
     QTimer m_wait, m_workOut;
@@ -153,5 +203,24 @@ private:
     bool m_separate = true;
     Correction m_correction; // the left speaker, or both
     Correction m_right;      // only when separate
+    Job m_job = Job::Position;
+    int m_closeSide = 0;
+    Response m_close[2];
+    Gap m_gap;
+    bool m_fullRange = true;
+    bool m_canTime = true;
+    double m_warmBass = 3.5, m_harmanBass = 6.6;
+    QString m_timingMode = QStringLiteral("full");
+    Timing m_timing; // what apply() hands over
+    // From the impulse responses, for each speaker.
+    struct Lined {
+        Lateness before, after;
+        QVector<double> later;
+        double from = 0.0, to = 0.0; // spread() at a typical position
+        bool worth = false;
+    };
+    Lined m_lined[2];
+    Response m_checked[2];
+    Lateness m_checkedLate[2];
     QVariantMap m_result;
 };

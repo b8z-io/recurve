@@ -13,7 +13,7 @@ class SweepRecorder : public QObject {
     Q_OBJECT
 
 public:
-    enum class Channel { Both, Left, Right };
+    enum class Channel { Both, Left, Right, Turns };
 
     struct Request {
         QString sink;   // the output, by its name in audioDevices()
@@ -21,6 +21,9 @@ public:
         Channel channel = Channel::Both;
         int rate = 48000;
         QVector<float> sound;
+        // With Channel::Turns: samples from here to there come from the right
+        // speaker, the others from the left.
+        int rightFrom = 0, rightTo = 0;
     };
 
     struct Run; // recorder_run.h

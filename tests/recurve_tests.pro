@@ -6,5 +6,5 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/band.h ../src/dsp.h ../src/rew.h ../src/presets.h ../src/filepicker.h
-SOURCES += recurve_tests.cpp ../src/dsp.cpp ../src/rew.cpp ../src/presets.cpp ../src/linux/filepicker.cpp ../src/apoconfig.cpp
+HEADERS += ../src/band.h ../src/dsp.h ../src/rew.h ../src/presets.h ../src/filepicker.h ../src/timing.h ../src/sweep.h ../src/correction.h ../src/rewapi.h
+SOURCES += recurve_tests.cpp ../src/dsp.cpp ../src/rew.cpp ../src/presets.cpp ../src/linux/filepicker.cpp ../src/apoconfig.cpp ../src/timing.cpp ../src/sweep.cpp ../src/correction.cpp ../src/rewapi.cpp

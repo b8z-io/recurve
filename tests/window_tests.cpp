@@ -13,6 +13,7 @@
 #include "backend.h"
 #include "filepicker.h"
 #include "measurer.h"
+#include "pretend_room.h"
 #include "rewsession.h"
 #include "theme.h"
 #include "translator.h"
@@ -38,6 +39,8 @@ private slots:
     void toneNeedsAFreeBand();
     void speakersCanDiffer();
     void reportsThePeak();
+    void explainsWhatItHeard();
+    void bypassesAtTheSameLoudness();
 };
 
 void WindowTests::opensWithItsPanels() {
@@ -119,6 +122,96 @@ void WindowTests::opensWithItsPanels() {
     QCOMPARE(backend.side(), QString("left"));
     QTRY_VERIFY(!measure->property("visible").toBool());
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+}
+
+void WindowTests::explainsWhatItHeard() {
+    Translator translator;
+    Theme theme;
+    Backend backend;
+    FilePicker picker, calibrationPicker;
+    RewSession rew(nullptr, 1);
+    const QTemporaryDir folder;
+    Measurer measurer(nullptr, folder.filePath("room.json"));
+    measurer.setGap({true, 0.42, 10.0, false});
+    for (int i = 0; i < 3; ++i)
+        measurer.addPosition(PretendRoom{true, i}.measure(), PretendRoom{true, i}.measure(1.2));
+    measurer.addClose(0, PretendRoom{false, 0}.measure());
+    measurer.addClose(1, PretendRoom{false, 0}.measure());
+    measurer.addCheck(PretendRoom{true, 1}.measure(), PretendRoom{true, 2}.measure());
+
+    QQmlApplicationEngine engine;
+    QStringList warnings;
+    connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+        for (const QQmlError &error : errors)
+            warnings.append(error.toString());
+    });
+    const auto give = [&](const char *name, QObject *object) { engine.rootContext()->setContextProperty(name, object); };
+    give("translator", &translator);
+    give("theme", &theme);
+    give("backend", &backend);
+    give("picker", &picker);
+    give("rew", &rew);
+    give("measurer", &measurer);
+    give("calibrationPicker", &calibrationPicker);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    const QString shots = qEnvironmentVariable("RECURVE_SHOTS");
+    const auto shot = [&](const QString &name) {
+        QTest::qWait(shots.isEmpty() ? 30 : 500);
+        if (!shots.isEmpty())
+            window->grabWindow().save(shots + "/" + name + ".png");
+    };
+    QObject *measure = nullptr;
+    for (QObject *object : window->findChildren<QObject *>()) {
+        if (QByteArray(object->metaObject()->className()).startsWith("MeasurePopup"))
+            measure = object;
+    }
+    QVERIFY(measure);
+    QMetaObject::invokeMethod(measure, "open");
+    QTRY_VERIFY(measure->property("opened").toBool());
+    shot("measure");
+    // It has to fit the smallest window.
+    window->resize(860, 600);
+    QTRY_VERIFY(measure->property("height").toDouble() <= 600);
+    shot("small");
+    window->resize(1200, 840);
+    QMetaObject::invokeMethod(measure->findChild<QObject *>("explainButton"), "clicked");
+    QObject *explain = measure->findChild<QObject *>("explainPopup");
+    QVERIFY(explain);
+    QTRY_VERIFY(explain->property("opened").toBool());
+    for (const char *view : {"fit", "filters", "speaker", "timing", "check"}) {
+        explain->setProperty("view", view);
+        if (QByteArray(view) != "speaker" && QByteArray(view) != "check")
+            QTRY_VERIFY(!explain->property("rows").toList().isEmpty());
+        shot(view);
+    }
+    connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
+    measurer.apply();
+    QVERIFY(backend.hasTiming());
+    const QString name = backend.presetName();
+    backend.resetFlat();
+    QVERIFY(!backend.hasTiming());
+    QVERIFY(backend.loadPreset(name));
+    QVERIFY(backend.hasTiming());
+    QVERIFY(backend.timingText().contains("0.42"));
+    QMetaObject::invokeMethod(explain, "close");
+    QMetaObject::invokeMethod(measure, "close");
+    QTRY_VERIFY(!measure->property("visible").toBool());
+    shot("main");
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+}
+
+void WindowTests::bypassesAtTheSameLoudness() {
+    Backend backend;
+    backend.adoptCorrection("Quiet", {{true, BandType::Peaking, 60, -9, 4}}, {}, -5.0);
+    QVERIFY2(backend.bypassDb() < -4.9 && backend.bypassDb() > -6.5, qPrintable(QString::number(backend.bypassDb())));
+    backend.setFair(false);
+    QCOMPARE(backend.bypassDb(), 0.0);
+    backend.setFair(true);
+    // Never louder than the music itself.
+    backend.adoptCorrection("Loud", {{true, BandType::HighShelf, 1000, 6, 0.7}}, {}, 0.0);
+    QCOMPARE(backend.bypassDb(), 0.0);
 }
 
 void WindowTests::keepsACorrectionAsANewPreset() {

@@ -122,6 +122,15 @@ ApplicationWindow {
                     ToolTip.text: qsTr("Choose which speaker or output Recurve feeds")
                 }
 
+                CheckBox {
+                    objectName: "fairBox"
+                    text: qsTr("Same loudness")
+                    font.pixelSize: 12
+                    checked: backend.fair
+                    onToggled: backend.fair = checked
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Bypass plays as loud as the correction, so louder cannot pass for better")
+                }
                 Button {
                     text: backend.bypass ? qsTr("Bypassed") : qsTr("Bypass")
                     checkable: true
@@ -392,6 +401,16 @@ ApplicationWindow {
                 }
 
                 Item { Layout.fillWidth: true }
+                Button {
+                    objectName: "timingButton"
+                    visible: backend.hasTiming
+                    checkable: true
+                    checked: backend.timed
+                    text: backend.timed ? qsTr("Timing on") : qsTr("Timing off")
+                    onToggled: backend.timed = checked
+                    ToolTip.visible: hovered
+                    ToolTip.text: backend.timingText
+                }
             }
         }
     }

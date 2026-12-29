@@ -145,8 +145,8 @@ Backend::Backend(QObject *parent, QString configDirectory)
         setEngineState("live");
         if (m_follow) {
             Preset state;
-            if (m_store.loadState(&state, &m_bypass))
-                adoptBands(state.bands, state.name, state.preamp, true, state.right);
+            if (m_store.loadState(&state, &m_bypass, &m_fair, &m_timed))
+                adoptBands(state.bands, state.name, state.preamp, true, state.right, state.timing);
         }
         m_engine->requestControls();
         scheduleApply();
@@ -206,9 +206,9 @@ void Backend::bootstrap() {
 
     Preset state;
     bool bypass = false;
-    if (m_store.loadState(&state, &bypass)) {
+    if (m_store.loadState(&state, &bypass, &m_fair, &m_timed)) {
         m_bypass = bypass;
-        adoptBands(state.bands, state.name, state.preamp, true, state.right);
+        adoptBands(state.bands, state.name, state.preamp, true, state.right, state.timing);
         emit bypassChanged();
     } else {
         Preset first;
@@ -241,7 +241,7 @@ QVector<Band> Backend::defaultBands() {
 }
 
 void Backend::adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp,
-                         const QVector<Band> &right) {
+                         const QVector<Band> &right, const Timing &timing) {
     const auto padded = [](const QVector<Band> &bands) {
         QVector<Band> full = bands.mid(0, kBandCount);
         const auto defaults = defaultBands();
@@ -253,6 +253,7 @@ void Backend::adoptBands(const QVector<Band> &bands, const QString &name, double
     m_split = !right.isEmpty();
     m_other = m_split ? padded(right) : QVector<Band>();
     m_side = 0;
+    m_timing = timing;
     if (hasPreamp)
         m_preamp = clampValue(preamp, kMinGain, kMaxGain);
     m_presetName = name;
@@ -404,6 +405,61 @@ void Backend::setBypass(bool bypass) {
     schedulePersist();
 }
 
+void Backend::setFair(bool fair) {
+    if (m_fair == fair)
+        return;
+    m_fair = fair;
+    emit bypassChanged();
+    scheduleApply();
+    schedulePersist();
+}
+
+// How much louder or quieter the correction makes music, which has about the
+// same energy in every octave, for an ear that hears less of the deep bass and
+// more of the upper midrange (the curve ITU-R BS.1770 uses, roughly).
+double Backend::bypassDb() const {
+    if (!m_fair)
+        return 0.0;
+    double before = 0.0, after = 0.0;
+    for (const bool right : {false, true}) {
+        const QVector<Band> &bands = right ? rightBands() : leftBands();
+        const double trim = m_timed ? (right ? m_timing.rightTrimDb : m_timing.leftTrimDb) : 0.0;
+        for (double freq = 30.0; freq < 15000.0; freq *= 1.06) {
+            const double low = std::pow(freq / 60.0, 4.0);
+            const double weight = low / (1.0 + low) * (freq > 1500.0 ? 2.5 : 1.0);
+            before += weight;
+            after += weight * std::pow(10.0, (trim + responseDb(bands, m_preamp, false, m_sampleRate, freq)) / 10.0);
+        }
+    }
+    // Never up: that could clip.
+    return std::min(0.0, std::round(100.0 * std::log10(after / before)) / 10.0);
+}
+
+void Backend::setTimed(bool timed) {
+    if (m_timed == timed)
+        return;
+    m_timed = timed;
+    emit presetChanged();
+    scheduleApply();
+    schedulePersist();
+}
+
+QString Backend::timingText() const {
+    if (m_timing.none())
+        return {};
+    QStringList parts;
+    if (m_timing.phase())
+        parts << tr("Lows, mids and highs lined up. Everything plays %1 ms later.").arg(kPhaseLatencyMs);
+    const double left = m_timing.leftDelayMs, right = m_timing.rightDelayMs;
+    if (std::abs(left - right) >= 0.005)
+        parts << (left > right ? tr("Left speaker held back %1 ms.") : tr("Right speaker held back %1 ms."))
+                     .arg(std::abs(left - right), 0, 'f', 2);
+    if (m_timing.leftTrimDb < 0.0 || m_timing.rightTrimDb < 0.0)
+        parts << (m_timing.leftTrimDb < 0.0 ? tr("Left speaker turned down %1 dB.") : tr("Right speaker turned down %1 dB."))
+                     .arg(-std::min(m_timing.leftTrimDb, m_timing.rightTrimDb), 0, 'f', 1);
+    return parts.join(' ');
+}
+
 // The delegate lives in its own QML file, where model roles are properties and
 // there is no model object to assign to, so edits come back through here.
 void Backend::setBand(int row, const QString &field, const QVariant &value) {
@@ -509,12 +565,13 @@ void Backend::adoptRewFilters(const QString &name, const RewResult &result) {
 }
 
 void Backend::adoptCorrection(const QString &name, const QVector<Band> &bands,
-                              const QVector<Band> &right, double preamp) {
+                              const QVector<Band> &right, double preamp, const Timing &timing) {
     const QStringList taken = m_store.names();
     QString free = name;
     for (int i = 2; taken.contains(PresetStore::slug(free)); ++i)
         free = QStringLiteral("%1 %2").arg(name).arg(i);
-    adoptBands(bands, free, preamp, true, right);
+    m_timed = true;
+    adoptBands(bands, free, preamp, true, right, timing);
     setBypass(false);
     if (savePreset(free))
         showMessage(tr("Now playing through %1, saved as a preset.").arg(free));
@@ -527,7 +584,7 @@ bool Backend::loadPreset(const QString &name) {
         showMessage(error);
         return false;
     }
-    adoptBands(preset.bands, preset.name, preset.preamp, true, preset.right);
+    adoptBands(preset.bands, preset.name, preset.preamp, true, preset.right, preset.timing);
     showMessage(tr("Loaded %1.").arg(preset.name));
     return true;
 }
@@ -568,6 +625,7 @@ void Backend::resetFlat() {
     m_other.clear();
     m_side = 0;
     m_model.resetAll();
+    m_timing = {};
     m_preamp = 0.0;
     m_presetName.clear();
     ++m_revision;
@@ -603,7 +661,8 @@ void Backend::applyNow() {
         }
         return bands;
     };
-    m_engine->play(playable(leftBands()), playable(rightBands()), m_bypass ? 0.0 : m_preamp);
+    m_engine->play(playable(leftBands()), playable(rightBands()), m_bypass ? bypassDb() : m_preamp,
+                   m_bypass || !m_timed ? Timing() : m_timing);
 }
 
 void Backend::schedulePersist() {
@@ -613,7 +672,7 @@ void Backend::schedulePersist() {
 
 void Backend::persistNow() {
     if (!m_follow)
-        m_store.saveState(currentPreset(), m_bypass);
+        m_store.saveState(currentPreset(), m_bypass, m_fair, m_timed);
 }
 
 Preset Backend::currentPreset() const {
@@ -623,6 +682,7 @@ Preset Backend::currentPreset() const {
     preset.bands = leftBands();
     if (m_split)
         preset.right = rightBands();
+    preset.timing = m_timing;
     return preset;
 }
 

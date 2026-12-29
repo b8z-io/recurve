@@ -12,6 +12,7 @@
 #include "dsp.h"
 #include "recorder.h"
 #include "sweep.h"
+#include "timing.h"
 
 namespace {
 
@@ -48,13 +49,17 @@ private slots:
     void takesOverTheSampleSettings();
     void asksBeforeTouchingOtherSettings();
     void eachSpeakerGetsItsOwnCurve();
+    void linesUpTheSpeakers();
     void sweepsThroughWasapi_data();
     void sweepsThroughWasapi();
+    void takesTurns();
     void stopsAtOnce();
 
 private:
     // Largest difference from the bands on one channel, in dB.
     double difference(int channel, const QVector<Band> &bands, double preamp);
+    // The impulse response of one channel; empty when that failed.
+    SweepResult through(int channel);
     bool cable(QString *output, QString *input);
 };
 
@@ -93,7 +98,7 @@ void WindowsTests::asksBeforeTouchingOtherSettings() {
     QCOMPARE(contents(config("config.txt")), QByteArray("Include: recurve.txt\r\n"));
 }
 
-double WindowsTests::difference(int channel, const QVector<Band> &bands, double preamp) {
+SweepResult WindowsTests::through(int channel) {
     SweepSpec spec;
     spec.seconds = 2.0;
     spec.levelDb = -3.0;
@@ -122,7 +127,7 @@ double WindowsTests::difference(int channel, const QVector<Band> &bands, double 
     }
     const QTemporaryDir folder;
     if (!put(folder.filePath("in.wav"), wav))
-        return 999;
+        return {};
     QProcess benchmark;
     benchmark.setProcessChannelMode(QProcess::MergedChannels);
     benchmark.start(apo() + "/Benchmark.exe", {"--nopause", "-v", "-i", folder.filePath("in.wav"), "-o",
@@ -133,7 +138,7 @@ double WindowsTests::difference(int channel, const QVector<Band> &bands, double 
     const qsizetype start = out.indexOf("data") + 8;
     if (benchmark.exitCode() != 0 || start < 44 || said.contains("clipped")) {
         qWarning().noquote() << said;
-        return 999;
+        return {};
     }
     QVector<float> heard;
     for (qsizetype at = start + channel * 2; at + 1 < out.size(); at += 4) {
@@ -143,10 +148,15 @@ double WindowsTests::difference(int channel, const QVector<Band> &bands, double 
     }
     heard.resize(sound.size());
     const SweepResult result = analyseSweep(heard, lead, spec);
-    if (!result.ok) {
+    if (!result.ok)
         qWarning().noquote() << result.error << said;
+    return result;
+}
+
+double WindowsTests::difference(int channel, const QVector<Band> &bands, double preamp) {
+    const SweepResult result = through(channel);
+    if (!result.ok)
         return 999;
-    }
     double worst = 0;
     for (double freq = 25; freq < 18000; freq *= 1.1)
         worst = std::max(worst, std::abs(impulseMagnitudeDb(result.impulse, 48000, freq)
@@ -169,7 +179,79 @@ void WindowsTests::eachSpeakerGetsItsOwnCurve() {
 
     backend.setBypass(true);
     QTRY_VERIFY(!contents(config("recurve.txt")).contains("Filter"));
+    QVERIFY(difference(0, {}, backend.bypassDb()) < 0.1);
+    backend.setFair(false);
+    QTRY_VERIFY(!contents(config("recurve.txt")).contains("Preamp"));
     QVERIFY(difference(0, {}, 0) < 0.1);
+    backend.setFair(true);
+}
+
+// The phase filters and the delay, as Equalizer APO itself plays them.
+void WindowsTests::linesUpTheSpeakers() {
+    if (apo().isEmpty())
+        QSKIP("Needs RECURVE_APO");
+    Timing timing;
+    for (int i = 0; i < 240; ++i) {
+        const double freq = 20.0 * std::pow(2.0, i / 24.0);
+        timing.left.append(freq > 40 && freq < 300 ? -4.0 * std::sin(M_PI * std::log(freq / 40) / std::log(300 / 40.0)) : 0.0);
+        timing.right.append(0.0);
+    }
+    timing.rightDelayMs = 0.5;
+    timing.leftTrimDb = -2.0;
+    Backend backend;
+    backend.adoptCorrection("Timed", kLeft, kRight, kPreamp, timing);
+    QTRY_VERIFY(contents(config("recurve.txt")).contains("Convolution"));
+    QCOMPARE(QDir(apo() + "/config").entryList({"recurve-phase-*.wav"}).size(), 12);
+    // The level is what it would be without.
+    const double left = difference(0, kLeft, kPreamp - 2.0), right = difference(1, kRight, kPreamp);
+    qInfo("with timing: left within %.3f dB, right within %.3f dB", left, right);
+    QVERIFY(left < 0.6);
+    QVERIFY(right < 0.4);
+    // Bass around 110 Hz comes 4 ms sooner on the left.
+    const auto late = [&](int channel) {
+        const SweepResult result = through(channel);
+        return lateness({result.impulse.mid(result.peakIndex - kKeptBefore, kKeptLength)}, 48000).ms[59];
+    };
+    const double sooner = late(1) - late(0);
+    qInfo("110 Hz comes %.2f ms sooner", sooner);
+    QVERIFY(std::abs(sooner - 4.0) < 1.0);
+
+    // Turned off, and gone with the correction it belonged to.
+    backend.setTimed(false);
+    QTRY_VERIFY(!contents(config("recurve.txt")).contains("Convolution"));
+    backend.setTimed(true);
+    QTRY_VERIFY(contents(config("recurve.txt")).contains("Convolution"));
+}
+
+// Chirps from the left speaker, the right and the left again.
+void WindowsTests::takesTurns() {
+    QString output, input;
+    if (!cable(&output, &input))
+        QSKIP("Needs a virtual cable");
+    const Turns turns = makeTurns(48000, -20);
+    SweepRecorder recorder;
+    QSignalSpy finished(&recorder, &SweepRecorder::finished), failed(&recorder, &SweepRecorder::failed);
+    for (int attempt = 0; attempt < 5 && finished.isEmpty(); ++attempt) {
+        failed.clear();
+        SweepRecorder::Request request{output, input, SweepRecorder::Channel::Turns, 48000, turns.sound};
+        request.rightFrom = turns.rightFrom;
+        request.rightTo = turns.rightTo;
+        recorder.start(request);
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() + failed.size() == 1, 20000);
+    }
+    QVERIFY(!finished.isEmpty());
+    // The microphone here hears the left channel only.
+    const auto recording = finished[0][0].value<QVector<float>>();
+    const int lead = finished[0][1].toInt(), third = turns.sound.size() / 3;
+    const auto loudest = [&](int from, int to) {
+        float value = 0;
+        for (int i = from; i < to; ++i)
+            value = std::max(value, std::abs(recording[i]));
+        return value;
+    };
+    QVERIFY(loudest(lead, lead + third) > 0.05f);
+    QVERIFY(loudest(lead + 2 * third, recording.size()) > 0.05f);
+    QVERIFY(loudest(lead + turns.rightFrom + 9600, lead + turns.rightTo - 9600) < 0.001f);
 }
 
 bool WindowsTests::cable(QString *output, QString *input) {

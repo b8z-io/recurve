@@ -6,6 +6,7 @@ TARGET = recurve
 TEMPLATE = app
 
 HEADERS += \
+    $$PWD/src/analysis.h \
     $$PWD/src/backend.h \
     $$PWD/src/band.h \
     $$PWD/src/correction.h \
@@ -22,10 +23,12 @@ HEADERS += \
     $$PWD/src/rewsession.h \
     $$PWD/src/sweep.h \
     $$PWD/src/theme.h \
+    $$PWD/src/timing.h \
     $$PWD/src/translator.h
 
 SOURCES += \
     $$PWD/src/main.cpp \
+    $$PWD/src/analysis.cpp \
     $$PWD/src/backend.cpp \
     $$PWD/src/correction.cpp \
     $$PWD/src/dsp.cpp \
@@ -37,6 +40,7 @@ SOURCES += \
     $$PWD/src/rewsession.cpp \
     $$PWD/src/sweep.cpp \
     $$PWD/src/theme.cpp \
+    $$PWD/src/timing.cpp \
     $$PWD/src/translator.cpp
 
 INCLUDEPATH += $$PWD/src

@@ -4,6 +4,8 @@
         <file>BandRow.qml</file>
         <file>Choice.qml</file>
         <file>Curve.qml</file>
+        <file>ExplainGraph.qml</file>
+        <file>ExplainPopup.qml</file>
         <file>MeasurePopup.qml</file>
         <file>NumberField.qml</file>
         <file>RewPopup.qml</file>

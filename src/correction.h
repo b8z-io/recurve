@@ -35,6 +35,11 @@ using Response = QVector<ResponsePoint>;
 // the bass, widening to a third in the treble.
 Response measuredResponse(const SweepResult &sweep, int rate, const MicCalibration &calibration);
 
+// One speaker with the microphone close to it: only the first few milliseconds,
+// before the room answers. Says nothing below kSpeakerFromHz.
+inline constexpr double kSpeakerFromHz = 300.0;
+Response speakerResponse(const QVector<float> &impulse, double arrival, int rate);
+
 // The frequencies every Response is sampled at.
 QVector<double> responseGrid();
 
@@ -43,9 +48,9 @@ QVector<double> responseGrid();
 Response averageResponses(const QVector<Response> &responses);
 
 struct Target {
-    enum class Shape { Flat, Harman };
+    enum class Shape { Flat, Warm, Harman };
     Shape shape = Shape::Harman;
-    double bassDb = 6.6; // Harman only
+    double bassDb = 6.6; // not for Flat
 };
 
 // Relative to the level around 1 kHz.
@@ -62,6 +67,13 @@ struct CorrectionSettings {
     double maxBoostDb = 6.0;
     double maxCutDb = 15.0;
     int maxBands = 10;
+    // How much of the correction to make, from 0 to 1.
+    double strength = 1.0;
+    // A broad dip around 3 kHz, where speakers sound harsh.
+    double softenDb = 0.0;
+    // The speaker by itself, from speakerResponse(). With it the range above
+    // the bass is corrected too: to a flat speaker, not to a flat room.
+    Response speaker;
 };
 
 struct Correction {

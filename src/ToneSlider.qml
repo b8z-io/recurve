@@ -10,6 +10,8 @@ RowLayout {
     property double gain: 0
     property double low: -9
     property double high: 9
+    property string unit: "dB"
+    property double step: 0.5
     signal moved(double value)
 
     Layout.fillWidth: true
@@ -26,7 +28,7 @@ RowLayout {
         Layout.fillWidth: true
         from: tone.low
         to: tone.high
-        stepSize: 0.5
+        stepSize: tone.step
         snapMode: Slider.SnapAlways
         onMoved: tone.moved(value)
         ToolTip.visible: hovered && !pressed
@@ -46,7 +48,7 @@ RowLayout {
     Label {
         Layout.preferredWidth: 56
         horizontalAlignment: Text.AlignRight
-        text: (tone.gain > 0 ? "+" : "") + tone.gain.toFixed(1) + " dB"
+        text: tone.unit === "dB" ? (tone.gain > 0 ? "+" : "") + tone.gain.toFixed(1) + " dB" : tone.gain.toFixed(0) + " " + tone.unit
         color: win.ink
         font.pixelSize: 12
     }

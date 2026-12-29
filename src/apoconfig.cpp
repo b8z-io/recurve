@@ -50,13 +50,52 @@ bool isInclude(const QByteArray &line) {
 
 } // namespace
 
-QByteArray apoCurve(const QVector<Band> &left, const QVector<Band> &right, double preamp) {
+QByteArray apoFilterFile(const QByteArray &name, int rate, bool right) {
+    return name + "-" + QByteArray::number(rate) + (right ? "-right.wav" : "-left.wav");
+}
+
+QByteArray wavFile(const QVector<float> &samples, int rate) {
+    QByteArray wav = "RIFF";
+    const auto little = [&](quint32 value, int bytes) {
+        for (int i = 0; i < bytes; ++i)
+            wav.append(char(value >> (8 * i)));
+    };
+    const quint32 bytes = quint32(samples.size()) * 4;
+    little(36 + bytes, 4);
+    wav += "WAVEfmt ";
+    little(16, 4);
+    little(3, 2); // float
+    little(1, 2);
+    little(quint32(rate), 4);
+    little(quint32(rate) * 4, 4);
+    little(4, 2);
+    little(32, 2);
+    wav += "data";
+    little(bytes, 4);
+    wav.append(reinterpret_cast<const char *>(samples.constData()), qsizetype(bytes));
+    return wav;
+}
+
+QByteArray apoCurve(const QVector<Band> &left, const QVector<Band> &right, double preamp, const Timing &timing,
+                    const QByteArray &name) {
     QByteArray text = "# Written by Recurve. Changes made here are overwritten.\r\nChannel: all\r\n";
     text += preampLine(preamp);
-    if (left == right)
+    if (left == right && timing.none())
         return text + filters(left);
-    text += "Channel: L\r\n" + filters(left);
-    text += "Channel: R\r\n" + filters(right);
+    const auto delay = [](double ms) {
+        return ms < 0.012 ? QByteArray() : "Delay: " + number(ms) + " ms\r\n";
+    };
+    text += "Channel: L\r\n" + preampLine(timing.leftTrimDb) + delay(timing.leftDelayMs) + filters(left);
+    text += "Channel: R\r\n" + preampLine(timing.rightTrimDb) + delay(timing.rightDelayMs) + filters(right);
+    if (timing.phase() && !name.isEmpty()) {
+        for (const int rate : kApoRates) {
+            text += "If: sampleRate == " + QByteArray::number(rate) + "\r\n";
+            text += "Channel: L\r\nConvolution: " + apoFilterFile(name, rate, false) + "\r\n";
+            text += "Channel: R\r\nConvolution: " + apoFilterFile(name, rate, true) + "\r\n";
+            text += "EndIf:\r\n";
+        }
+        text += "Channel: all\r\n";
+    }
     return text;
 }
 

@@ -10,6 +10,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "engine.h"
 #include "filepicker.h"
 #include "measurer.h"
 #include "rewsession.h"
@@ -28,7 +29,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("recurve");
-    app.setApplicationVersion("0.5.1");
+    app.setApplicationVersion("0.6.0");
 
     // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -57,6 +58,7 @@ int main(int argc, char *argv[]) {
 
     RewSession rew;
     Measurer measurer;
+    measurer.setCanTime(AudioEngine::alignsTime());
     FilePicker calibrationPicker;
 
     QQmlApplicationEngine engine;

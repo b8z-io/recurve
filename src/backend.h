@@ -53,6 +53,12 @@ class Backend : public QObject {
     Q_PROPERTY(int bandCount READ bandCount CONSTANT)
     Q_PROPERTY(double preamp READ preamp WRITE setPreamp NOTIFY preampChanged)
     Q_PROPERTY(bool bypass READ bypass WRITE setBypass NOTIFY bypassChanged)
+    // Bypass at the loudness of the correction, so that only the sound differs.
+    Q_PROPERTY(bool fair READ fair WRITE setFair NOTIFY bypassChanged)
+    // The preset's timing: whether it has any, plays it, and what it is.
+    Q_PROPERTY(bool hasTiming READ hasTiming NOTIFY presetChanged)
+    Q_PROPERTY(bool timed READ timed WRITE setTimed NOTIFY presetChanged)
+    Q_PROPERTY(QString timingText READ timingText NOTIFY presetChanged)
     Q_PROPERTY(QString presetName READ presetName NOTIFY presetChanged)
     Q_PROPERTY(QStringList presetNames READ presetNames NOTIFY presetListChanged)
     Q_PROPERTY(QString engineState READ engineState NOTIFY engineStateChanged)
@@ -104,6 +110,14 @@ public:
 
     bool bypass() const { return m_bypass; }
     void setBypass(bool bypass);
+    bool fair() const { return m_fair; }
+    void setFair(bool fair);
+    // The preamp while bypassed.
+    double bypassDb() const;
+    bool hasTiming() const { return !m_timing.none(); }
+    bool timed() const { return m_timed; }
+    void setTimed(bool timed);
+    QString timingText() const;
 
     QString presetName() const { return m_presetName; }
     QStringList presetNames() const { return m_store.names(); }
@@ -132,7 +146,7 @@ public:
     // A correction Recurve measured itself: plays it and keeps it as a new
     // preset, never over one that exists.
     void adoptCorrection(const QString &name, const QVector<Band> &bands, const QVector<Band> &right,
-                         double preamp);
+                         double preamp, const Timing &timing = {});
     Q_INVOKABLE bool loadPreset(const QString &name);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE bool deletePreset(const QString &name);
@@ -177,7 +191,7 @@ private:
     void reconnect();
     Preset currentPreset() const;
     void adoptBands(const QVector<Band> &bands, const QString &name, double preamp, bool hasPreamp,
-                    const QVector<Band> &right = {});
+                    const QVector<Band> &right = {}, const Timing &timing = {});
     // What a fresh install plays; empty for flat.
     static QString firstPreset();
     static QVector<Band> defaultBands();
@@ -194,6 +208,9 @@ private:
     bool m_follow = false;
     double m_preamp = 0.0;
     bool m_bypass = false;
+    bool m_fair = true;
+    Timing m_timing;
+    bool m_timed = true;
     QString m_presetName;
     QString m_engineState = QStringLiteral("offline");
     QString m_message;

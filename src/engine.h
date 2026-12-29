@@ -9,6 +9,7 @@
 #include <QVector>
 
 #include "band.h"
+#include "timing.h"
 
 class AudioEngine : public QObject {
     Q_OBJECT
@@ -32,7 +33,9 @@ public:
     int sinkId() const;
 
     // The whole curve for both speakers, changed in one go.
-    void play(const QVector<Band> &left, const QVector<Band> &right, double preamp);
+    // Timing beyond the trims is for Windows so far.
+    void play(const QVector<Band> &left, const QVector<Band> &right, double preamp, const Timing &timing = {});
+    static bool alignsTime();
     void requestControls();
 
 signals:

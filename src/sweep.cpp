@@ -30,37 +30,6 @@ double rms(const float *begin, const float *end) {
     return begin == end ? 0.0 : std::sqrt(sum / double(end - begin));
 }
 
-// In-place radix-2 transform; size must be a power of two.
-void fft(std::vector<Complex> &x, bool inverse) {
-    const size_t n = x.size();
-    for (size_t i = 1, j = 0; i < n; ++i) {
-        size_t bit = n >> 1;
-        for (; j & bit; bit >>= 1)
-            j ^= bit;
-        j ^= bit;
-        if (i < j)
-            std::swap(x[i], x[j]);
-    }
-    std::vector<Complex> twiddle(n / 2);
-    for (size_t i = 0; i < n / 2; ++i)
-        twiddle[i] = std::polar(1.0, (inverse ? 2.0 : -2.0) * M_PI * double(i) / double(n));
-    for (size_t length = 2; length <= n; length <<= 1) {
-        const size_t step = n / length;
-        for (size_t start = 0; start < n; start += length) {
-            for (size_t k = 0; k < length / 2; ++k) {
-                const Complex even = x[start + k];
-                const Complex odd = x[start + k + length / 2] * twiddle[k * step];
-                x[start + k] = even + odd;
-                x[start + k + length / 2] = even - odd;
-            }
-        }
-    }
-    if (inverse) {
-        for (Complex &value : x)
-            value /= double(n);
-    }
-}
-
 // A computer that is too busy, or a bad cable, can lose a stretch of sound or
 // slip in a silence. The notes before it then arrive out of step with those
 // after. Compares when each octave arrives. A room makes low notes ring and so
@@ -81,7 +50,7 @@ QString outOfStep(const SweepResult &result, int rate) {
     std::vector<Complex> spectrum(size);
     for (size_t i = 0; i < size; ++i)
         spectrum[i] = result.impulse[qsizetype(i)];
-    fft(spectrum, false);
+    transform(spectrum, false);
 
     std::vector<std::pair<double, Octave>> arrivals; // ms, low notes first
     for (const Octave &octave : octaves) {
@@ -101,7 +70,7 @@ QString outOfStep(const SweepResult &result, int rate) {
             if (std::abs(distance) < 1.0)
                 band[i] = spectrum[i] * (0.5 + 0.5 * std::cos(M_PI * distance));
         }
-        fft(band, true);
+        transform(band, true);
         const auto loudest = std::max_element(band.begin(), band.end(), [](const Complex &a, const Complex &b) {
             return std::norm(a) < std::norm(b);
         });
@@ -132,6 +101,37 @@ QString outOfStep(const SweepResult &result, int rate) {
 }
 
 } // namespace
+
+// In-place radix-2 transform; size must be a power of two.
+void transform(std::vector<std::complex<double>> &x, bool inverse) {
+    const size_t n = x.size();
+    for (size_t i = 1, j = 0; i < n; ++i) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(x[i], x[j]);
+    }
+    std::vector<Complex> twiddle(n / 2);
+    for (size_t i = 0; i < n / 2; ++i)
+        twiddle[i] = std::polar(1.0, (inverse ? 2.0 : -2.0) * M_PI * double(i) / double(n));
+    for (size_t length = 2; length <= n; length <<= 1) {
+        const size_t step = n / length;
+        for (size_t start = 0; start < n; start += length) {
+            for (size_t k = 0; k < length / 2; ++k) {
+                const Complex even = x[start + k];
+                const Complex odd = x[start + k + length / 2] * twiddle[k * step];
+                x[start + k] = even + odd;
+                x[start + k + length / 2] = even - odd;
+            }
+        }
+    }
+    if (inverse) {
+        for (Complex &value : x)
+            value /= double(n);
+    }
+}
 
 QVector<float> makeSweep(const SweepSpec &spec) {
     const int count = int(spec.seconds * spec.rate);
@@ -182,8 +182,8 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
         played[size_t(i)] = sweep[i];
     for (int i = lead; i < recording.size(); ++i)
         recorded[size_t(i - lead)] = recording[i];
-    fft(played, false);
-    fft(recorded, false);
+    transform(played, false);
+    transform(recorded, false);
 
     // Divide the recording by the sweep. Outside the sweep's range there is
     // nothing to divide by, and the floor keeps that from blowing up noise.
@@ -193,7 +193,7 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
     const double floor = strongest * 1e-7;
     for (size_t i = 0; i < size; ++i)
         recorded[i] *= std::conj(played[i]) / (std::norm(played[i]) + floor);
-    fft(recorded, true);
+    transform(recorded, true);
 
     // Harmonic distortion lands before the direct sound and wraps to the far
     // end, out of the way of this search.
@@ -246,7 +246,7 @@ QVector<double> impulsePower(const SweepResult &result, int rate, int offset) {
         const double gain = left < fade ? 0.5 - 0.5 * std::cos(M_PI * left / fade) : 1.0;
         x[size_t(i)] = gain * result.impulse[start + i];
     }
-    fft(x, false);
+    transform(x, false);
     QVector<double> power(kPowerSize / 2);
     for (int i = 0; i < power.size(); ++i)
         power[i] = std::norm(x[size_t(i)]);
