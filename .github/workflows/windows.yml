@@ -1,17 +1,11 @@
 name: Windows
 
+# Started by build.yml, together with the other systems.
 on:
-  push:
-    branches: [windows, main]
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   QT_VERSION: 6.8.3

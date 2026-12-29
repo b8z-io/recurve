@@ -1,0 +1,77 @@
+name: Arch
+
+# Started by build.yml, together with the other systems.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86_64, runner: ubuntu-24.04 }
+          - { name: aarch64, runner: ubuntu-24.04-arm }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # Arch for ARM, which Omarchy runs on a Mac, has no image of its own.
+      - name: Get Arch
+        run: |
+          if [ "${{ matrix.name }}" = aarch64 ]; then
+            curl -fsSL --retry 5 --retry-all-errors http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz -o /tmp/arch.tar.gz
+            curl -fsSL --retry 5 --retry-all-errors http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz.sig -o /tmp/arch.tar.gz.sig
+            gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys 68B3537F39A313B3E574D06777193F152BDBE6A6
+            gpg --batch --verify /tmp/arch.tar.gz.sig /tmp/arch.tar.gz
+            gunzip -c /tmp/arch.tar.gz | docker import - arch >/dev/null
+          else
+            docker pull -q archlinux:latest
+            docker tag archlinux:latest arch
+          fi
+          docker run --name setup arch sh -euc '
+            if [ "$(uname -m)" = aarch64 ]; then pacman-key --init; pacman-key --populate archlinuxarm; fi
+            # Its sandbox needs more than a container may do.
+            sed -i "s/^#*DisableSandbox.*//; s/^\[options\]/[options]\nDisableSandbox/" /etc/pacman.conf
+            pacman -Syu --noconfirm --needed base-devel pkgconf qt6-base qt6-declarative qt6-svg pipewire pipewire-audio wireplumber libpulse xdg-desktop-portal ttf-dejavu
+            useradd -m builder'
+          docker commit setup ready >/dev/null
+
+      - name: Test, with sound
+        if: matrix.name == 'x86_64'
+        run: |
+          docker run --rm -v "$PWD:/src:ro" ready sh -euc '
+            cp -r /src /tmp/recurve
+            chown -R builder /tmp/recurve
+            su builder -c "cd /tmp/recurve && LANG=C.UTF-8 QT_QUICK_BACKEND=software ./bin/test" > /tmp/log 2>&1 || { grep -vE "^(g\+\+|/usr)" /tmp/log | tail -150; exit 1; }
+            grep -E "Totals|QINFO|SKIP" /tmp/log'
+
+      - name: Package
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" ready sh -euc '
+            cp -r /src /tmp/recurve
+            chown -R builder /tmp/recurve
+            su builder -c "cd /tmp/recurve/pkgbuild && makepkg --noconfirm"
+            cp /tmp/recurve/pkgbuild/recurve-[0-9]*.pkg.tar.* /out/'
+          ls -l out
+
+      - name: Install it and open it
+        run: |
+          docker run --rm -v "$PWD/out:/pkg:ro" ready sh -euc '
+            pacman -U --noconfirm /pkg/recurve-*.pkg.tar.*
+            status=0
+            LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 10 recurve >/tmp/log 2>&1 || status=$?
+            cat /tmp/log
+            test "$status" = 124
+            ! grep -q "is not installed\|qrc:.*Error" /tmp/log'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Recurve-Arch-${{ matrix.name }}
+          path: out

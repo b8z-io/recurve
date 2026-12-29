@@ -1,16 +1,11 @@
 name: Debian
 
+# Started by build.yml, together with the other systems.
 on:
-  push:
-    branches: [debian, main]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: debian-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:

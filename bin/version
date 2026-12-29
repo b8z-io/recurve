@@ -1,0 +1,21 @@
+#!/bin/sh
+# The version is written in three places. `bin/version` checks that they agree
+# and prints it; `bin/version 1.2.3` sets it everywhere.
+set -eu
+
+cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+app() { sed -n 's/.*setApplicationVersion("\(.*\)").*/\1/p' src/main.cpp; }
+exe() { sed -n 's/^ *VERSION = \(.*\)$/\1/p' src/platform.pri | tr -d '\r'; }
+arch() { sed -n 's/^pkgver=//p' pkgbuild/PKGBUILD; }
+
+if [ $# -gt 0 ]; then
+    case "$1" in *[!0-9.]* | "") echo "not a version: $1" >&2; exit 2 ;; esac
+    sed -i "s/setApplicationVersion(\".*\")/setApplicationVersion(\"$1\")/" src/main.cpp
+    sed -i "s/^\( *VERSION = \).*/\1$1/" src/platform.pri
+    sed -i "s/^pkgver=.*/pkgver=$1/; s/^pkgrel=.*/pkgrel=1/" pkgbuild/PKGBUILD
+fi
+if [ "$(app)" != "$(exe)" ] || [ "$(app)" != "$(arch)" ]; then
+    echo "versions differ: app $(app), Windows $(exe), Arch $(arch)" >&2
+    exit 1
+fi
+app

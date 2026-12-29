@@ -63,7 +63,7 @@ room.
 
 For Debian 13, Ubuntu 26.04 and 64-bit Raspberry Pi OS based on Debian 13, on
 Intel, AMD and ARM. Build the package with `./bin/deb`, or take it from the
-*Debian* workflow under *Actions*, then:
+latest run of *Build* under *Actions*, then:
 
 ```sh
 sudo apt install ./recurve_*.deb
@@ -331,6 +331,12 @@ measurements. The
 bar widget is separate: `omarchy plugin remove b8z-io.recurve`.
 
 ## Build and test
+
+Every push builds and tests Recurve for Windows, Arch (Omarchy) and Debian, for
+Intel, AMD and ARM. Only when all of them succeed does the run offer
+**Recurve-all**, with every installer at one version. A tag such as `v0.7.0`
+also drafts a release from it. `./bin/version 0.7.0` sets the version everywhere.
+
 
 ```sh
 ./bin/build      # qmake6 + make, into build/recurve

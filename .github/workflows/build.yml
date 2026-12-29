@@ -1,0 +1,81 @@
+name: Build
+
+# Every system from the same source at the same version, or none of them.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version="$(./bin/version)"
+          case "$GITHUB_REF" in
+            refs/tags/*) [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME, but this is $version"; exit 1; } ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+  arch:
+    needs: version
+    uses: ./.github/workflows/arch.yml
+  debian:
+    needs: version
+    uses: ./.github/workflows/debian.yml
+
+  together:
+    needs: [version, windows, arch, debian]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Recurve-*
+          merge-multiple: true
+          path: all
+      - name: All there, all the same version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd all
+          ls -l
+          for file in "Recurve-$VERSION-Setup.exe" "recurve_${VERSION}_amd64.deb" "recurve_${VERSION}_arm64.deb" \
+                      "recurve-$VERSION-1-x86_64.pkg.tar."* "recurve-$VERSION-1-aarch64.pkg.tar."*; do
+            [ -s "$file" ] || { echo "::error::Missing: $file"; exit 1; }
+          done
+          sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Recurve-all
+          path: all
+
+  # Only drafted: publishing it stays a decision.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, together]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Recurve-all
+          path: all
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" all/* --repo "$GITHUB_REPOSITORY" --draft --title "Recurve ${GITHUB_REF_NAME#v}" --generate-notes
