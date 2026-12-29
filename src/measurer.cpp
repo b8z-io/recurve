@@ -759,7 +759,7 @@ void Measurer::workOut() {
     for (const Position &position : std::as_const(m_positions))
         withImpulses += !position.leftImpulse.isEmpty();
     if (!m_canTime)
-        said << tr("Correcting time needs PipeWire 1.4 or later.");
+        said << tr("Correcting time needs PipeWire 1.6 or later.");
     else if (withImpulses < kPositionsForPhase)
         said << tr("Lining up lows and highs needs at least three positions.");
     else if (!m_lined[0].worth || !m_lined[1].worth)

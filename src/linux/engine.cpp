@@ -33,6 +33,7 @@ struct AudioEngine::Private {
     pw_node *out = nullptr;
     uint32_t outId = 0;
     uint32_t cookie = 0; // this run of the daemon
+    bool daemonTakesGraphs = false;
     bool timed = false;  // graph has been decided
     QByteArray graph;
 
@@ -143,7 +144,13 @@ void onCoreError(void *data, uint32_t id, int seq, int res, const char *message)
 }
 
 void onCoreInfo(void *data, const pw_core_info *info) {
-    static_cast<AudioEngine::Private *>(data)->cookie = info->cookie;
+    auto *d = static_cast<AudioEngine::Private *>(data);
+    d->cookie = info->cookie;
+    // The daemon may be older than our library: upgraded, but not restarted.
+    const QList<QByteArray> version = QByteArray(info->version ? info->version : "").split('.');
+    const int major = version.value(0).toInt(), minor = version.value(1).toInt();
+    d->daemonTakesGraphs = major > 1 || (major == 1 && minor >= 6);
+    d->sendGraph();
 }
 
 const pw_core_events coreEvents = {
@@ -229,7 +236,7 @@ void AudioEngine::Private::dropOut() {
 // heard, so one that is loaded already is left alone. The node cannot be asked,
 // and the window and the service both get here; hence the note.
 void AudioEngine::Private::sendGraph() {
-    if (!out || !timed)
+    if (!out || !timed || !daemonTakesGraphs)
         return;
     const QString place = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     QFile note(place + "/recurve-timing");
@@ -336,8 +343,9 @@ QString AudioEngine::state() const {
     return !connected() ? QStringLiteral("offline") : hasSink() ? QStringLiteral("live") : QStringLiteral("missing");
 }
 
-// Chains that load into a running node came with PipeWire 1.4.
-bool AudioEngine::alignsTime() { return pw_check_library_version(1, 4, 0); }
+// PipeWire 1.4 takes a chain into a running node as well, but falls silent the
+// next time something plays.
+bool AudioEngine::alignsTime() { return pw_check_library_version(1, 6, 0); }
 
 namespace {
 

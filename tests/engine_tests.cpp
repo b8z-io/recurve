@@ -186,7 +186,7 @@ void EngineTests::theServicePlaysWhatTheWindowSaved() {
 // hears the left speaker.
 void EngineTests::linesUpTheSpeakers() {
     if (!AudioEngine::alignsTime())
-        QSKIP("Needs PipeWire 1.4");
+        QSKIP("Needs PipeWire 1.6");
     QByteArray config = shipped();
     config.replace(R"(node.name = "recurve.out")", R"(node.name = "recurve.out" media.class = Audio/Source)");
     if (!start(config))
