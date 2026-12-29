@@ -64,6 +64,7 @@ private slots:
     void survivesABrokenFile();
     void listsOnlyRealDevices();
     void neverSweepsTooLoud();
+    void asksAboutADoubtfulPosition();
 
 private:
     QString file(const char *name) const { return m_files.filePath(name); }
@@ -266,6 +267,35 @@ void MeasurerTests::neverSweepsTooLoud() {
     Measurer measurer(nullptr, file("loud.json"));
     measurer.setLevelDb(0);
     QCOMPARE(measurer.levelDb(), Measurer::kLoudestDb);
+}
+
+void MeasurerTests::asksAboutADoubtfulPosition() {
+    Measurer measurer(nullptr, file("doubt.json"));
+    SweepResult odd = impulse(0.1f);
+    odd.doubt = "notes near 250 Hz came 20 ms late.";
+    measurer.review(odd, impulse(0.1f));
+    QCOMPARE(measurer.positions(), 0);
+    QCOMPARE(measurer.question(), QString("Left speaker: notes near 250 Hz came 20 ms late."));
+    // Turned down: closing the panel, or measuring again.
+    measurer.stop();
+    QVERIFY(measurer.question().isEmpty());
+    measurer.keep();
+    QCOMPARE(measurer.positions(), 0);
+
+    measurer.review(odd, impulse(0.1f));
+    measurer.keep();
+    QVERIFY(measurer.question().isEmpty());
+    QCOMPARE(measurer.positions(), 1);
+    QVERIFY(measurer.result().value("ok").toBool());
+    // The next one is not asked about, but it is mentioned.
+    measurer.review(impulse(0.1f), odd);
+    QCOMPARE(measurer.positions(), 2);
+    QVERIFY(measurer.advice().contains("Right speaker") && measurer.advice().contains("250 Hz"));
+    // Another room, perhaps.
+    measurer.startOver();
+    measurer.review(odd, odd);
+    QCOMPARE(measurer.positions(), 0);
+    QVERIFY(measurer.question().contains("Right speaker"));
 }
 
 QTEST_GUILESS_MAIN(MeasurerTests)

@@ -66,23 +66,45 @@ private slots:
         }
         for (int i = 0; i < recording.size(); ++i)
             recording[i] += 1e-4f * float((i * 7919) % 2003 - 1001) / 1001.0f;
-        QVERIFY2(analyseSweep(recording, lead, spec).ok, qPrintable(analyseSweep(recording, lead, spec).error));
+        const SweepResult good = analyseSweep(recording, lead, spec);
+        QVERIFY2(good.ok && good.doubt.isEmpty(), qPrintable(good.error + good.doubt));
 
         for (const double when : {0.6, 0.75, 0.85}) {
             QVector<float> broken = recording;
             broken.remove(lead + int(when * sweep.size()), 600); // 12.5 ms
             broken.resize(recording.size());
             const SweepResult result = analyseSweep(broken, lead, spec);
-            QVERIFY(!result.ok);
-            QVERIFY2(result.error.contains("missing"), qPrintable(result.error));
+            QVERIFY2(result.ok, qPrintable(result.error));
+            QVERIFY(!result.doubt.isEmpty());
         }
         // A silence slipped in, also down in the bass.
         for (const double when : {0.32, 0.45, 0.6, 0.85}) {
             QVector<float> broken = recording;
             broken.insert(lead + int(when * sweep.size()), 512, 0.0f);
             broken.resize(recording.size());
-            QVERIFY2(!analyseSweep(broken, lead, spec).ok, qPrintable(QString::number(when)));
+            QVERIFY2(!analyseSweep(broken, lead, spec).doubt.isEmpty(), qPrintable(QString::number(when)));
         }
+    }
+    // As in a real room: the direct sound cancels around 250 Hz, so that an
+    // echo 20 ms later is the loudest. Nothing is missing, and it can be used.
+    void asksAboutAnEcho() {
+        SweepSpec spec;
+        const int lead = spec.rate / 2, echo = spec.rate / 50;
+        const QVector<float> sweep = makeSweep(spec);
+        QVector<float> recording(lead + sweep.size() + 2 * spec.rate, 0.0f);
+        for (int i = 0; i < sweep.size(); ++i) {
+            const double freq = spec.startHz * std::pow(spec.endHz / spec.startHz, double(i) / sweep.size());
+            const double octaves = std::abs(std::log2(freq / 250.0));
+            const float cancelled = octaves < 0.6 ? float(0.5 + 0.5 * std::cos(M_PI * octaves / 0.6)) : 0.0f;
+            recording[lead + 300 + i] += (1.0f - 0.9f * cancelled) * sweep[i];
+            recording[lead + 300 + echo + i] += 0.9f * cancelled * sweep[i];
+        }
+        for (int i = 0; i < recording.size(); ++i)
+            recording[i] += 1e-4f * float((i * 7919) % 2003 - 1001) / 1001.0f;
+        const SweepResult result = analyseSweep(recording, lead, spec);
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QVERIFY(!result.impulse.isEmpty());
+        QVERIFY2(result.doubt.contains("250 Hz") && result.doubt.contains("late"), qPrintable(result.doubt));
     }
     void initTestCase();
 

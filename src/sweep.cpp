@@ -64,8 +64,9 @@ void fft(std::vector<Complex> &x, bool inverse) {
 // A computer that is too busy, or a bad cable, can lose a stretch of sound or
 // slip in a silence. The notes before it then arrive out of step with those
 // after. Compares when each octave arrives. A room makes low notes ring and so
-// peak late, but nothing can make them arrive ahead of the higher ones.
-bool lostSound(const SweepResult &result, int rate) {
+// peak late, and where the direct sound cancels, an echo is the loudest. So this
+// is a reason to ask, not to refuse. Empty when all is in step.
+QString outOfStep(const SweepResult &result, int rate) {
     struct Octave { double centre, earlyMs, lateMs; };
     constexpr Octave octaves[] = {{63, 8, 60},  {125, 5, 25}, {250, 4, 10}, {500, 4, 8},
                                   {1000, 4, 6}, {2000, 4, 4}, {4000, 4, 4}, {8000, 4, 4}, {14000, 4, 4}};
@@ -106,17 +107,28 @@ bool lostSound(const SweepResult &result, int rate) {
         });
         arrivals.push_back({1000.0 * double(loudest - band.begin()) / rate, octave});
     }
+    double worst = 0.0, late = 0.0, centre = 0.0;
     for (size_t low = 0; low < arrivals.size(); ++low) {
         for (size_t high = low + 1; high < arrivals.size(); ++high) {
             // Only the high ones arrive sharply enough to compare with.
             if (arrivals[high].second.centre < 2000)
                 continue;
-            const double late = arrivals[low].first - arrivals[high].first;
-            if (late > arrivals[low].second.lateMs || -late > arrivals[low].second.earlyMs)
-                return true;
+            const Octave &octave = arrivals[low].second;
+            const double behind = arrivals[low].first - arrivals[high].first;
+            const double excess = std::max(behind - octave.lateMs, -behind - octave.earlyMs);
+            if (excess > worst) {
+                worst = excess;
+                late = behind;
+                centre = octave.centre;
+            }
         }
     }
-    return false;
+    if (worst <= 0.0)
+        return {};
+    return (late > 0 ? QCoreApplication::translate("Sweep", "notes near %1 Hz came %2 ms late.")
+                     : QCoreApplication::translate("Sweep", "notes near %1 Hz came %2 ms early."))
+        .arg(qRound(centre))
+        .arg(qRound(std::abs(late)));
 }
 
 } // namespace
@@ -218,11 +230,7 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
         result.error = tr("The sweep is barely louder than the room. Turn it up, or quieten the room.");
         return result;
     }
-    if (lostSound(result, spec.rate)) {
-        result.impulse.clear();
-        result.error = tr("Part of the sweep went missing. Close other programs and measure again.");
-        return result;
-    }
+    result.doubt = outOfStep(result, spec.rate);
     result.ok = true;
     return result;
 }

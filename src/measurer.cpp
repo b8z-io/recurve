@@ -215,6 +215,7 @@ void Measurer::measure() {
     m_spec.rate = kRate;
     m_spec.levelDb = m_levelDb;
     m_left = {};
+    ask({});
     setState("waiting");
     m_wait.start(m_startDelay);
 }
@@ -222,6 +223,7 @@ void Measurer::measure() {
 void Measurer::stop() {
     m_wait.stop();
     m_recorder.cancel();
+    ask({});
     if (busy())
         setState("idle");
 }
@@ -248,7 +250,45 @@ void Measurer::onFinished(const QVector<float> &recording, int lead) {
         return;
     }
     setState("idle");
-    addPosition(m_left, sweep);
+    review(m_left, sweep);
+}
+
+void Measurer::ask(const QString &question) {
+    if (question.isEmpty())
+        m_askedLeft = m_askedRight = {};
+    if (question == m_question)
+        return;
+    m_question = question;
+    emit questionChanged();
+}
+
+void Measurer::review(const SweepResult &left, const SweepResult &right) {
+    QStringList doubts;
+    if (!left.doubt.isEmpty())
+        doubts << tr("Left speaker: %1").arg(left.doubt);
+    if (!right.doubt.isEmpty())
+        doubts << tr("Right speaker: %1").arg(right.doubt);
+    if (doubts.isEmpty() || m_keepsDoubts) {
+        addPosition(left, right);
+        // Kept without asking, so at least say it.
+        if (!doubts.isEmpty()) {
+            m_advice = tr("Kept. %1").arg(doubts.join(' '));
+            emit resultChanged();
+        }
+        return;
+    }
+    m_askedLeft = left;
+    m_askedRight = right;
+    ask(doubts.join(' '));
+}
+
+void Measurer::keep() {
+    if (busy() || m_question.isEmpty())
+        return;
+    m_keepsDoubts = true;
+    const SweepResult left = m_askedLeft, right = m_askedRight;
+    ask({});
+    review(left, right);
 }
 
 void Measurer::addPosition(const SweepResult &left, const SweepResult &right) {
@@ -275,6 +315,8 @@ void Measurer::startOver() {
     if (busy())
         return;
     m_positions.clear();
+    m_keepsDoubts = false;
+    ask({});
     m_advice.clear();
     workOut();
     save();

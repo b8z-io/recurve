@@ -130,6 +130,8 @@ number. Five positions take about ten minutes.
    speaker plays one rising tone of about five seconds, straight to the
    hardware and past the current correction. Start with a low sweep level and
    raise it if Recurve says the bass is lost in the room's noise.
+   If some notes arrive out of step, Recurve asks. That is usually an echo in
+   the room: press **Keep it**. If the tone stuttered, press **Measure again**.
 3. Repeat at four more places around your seat.
 4. Choose **Flat** or **Harman**, and whether each speaker gets its own
    correction or both share one, and press **Use this**. It is saved as a new

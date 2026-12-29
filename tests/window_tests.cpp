@@ -89,7 +89,20 @@ void WindowTests::opensWithItsPanels() {
     sweep.peakIndex = 4800;
     sweep.impulse[4800] = 0.1f;
     sweep.noiseOffset = 52800;
-    measurer.addPosition(sweep, sweep);
+    // An odd one is asked about first.
+    SweepResult odd = sweep;
+    odd.doubt = "notes near 250 Hz came 20 ms late.";
+    QObject *keep = measure->findChild<QObject *>("keepButton");
+    QVERIFY(keep && !keep->property("visible").toBool());
+    measurer.review(odd, odd);
+    QVERIFY(keep->property("visible").toBool());
+    if (qEnvironmentVariableIsSet("RECURVE_SHOT")) {
+        QTest::qWait(500);
+        qobject_cast<QQuickWindow *>(engine.rootObjects().first())->grabWindow().save(qEnvironmentVariable("RECURVE_SHOT"));
+    }
+    QMetaObject::invokeMethod(keep, "clicked");
+    QCOMPARE(measurer.positions(), 1);
+    QVERIFY(!keep->property("visible").toBool());
     QObject *use = measure->findChild<QObject *>("useButton");
     QVERIFY(use);
     QTRY_VERIFY(use->property("enabled").toBool());

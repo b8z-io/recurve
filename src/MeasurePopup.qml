@@ -24,6 +24,7 @@ Popup {
     readonly property color faint: "#9C9188"
     readonly property color warn: "#D8B77F"
     readonly property bool measured: measurer.positions > 0
+    readonly property bool asking: measurer.question !== ""
     readonly property var places: [
         qsTr("Put the microphone where your head normally is, at ear height."),
         qsTr("Move the microphone 20–30 cm to the left of your seat."),
@@ -153,8 +154,9 @@ Popup {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         font.pixelSize: 13
-                        color: measurer.error !== "" ? "#E4A099" : popup.ink
+                        color: measurer.error !== "" ? "#E4A099" : popup.asking ? popup.warn : popup.ink
                         text: measurer.error !== "" ? measurer.error
+                            : popup.asking ? measurer.question
                             : measurer.state === "waiting" ? qsTr("Keep quiet. The sweep is about to start…")
                             : measurer.state === "left" ? qsTr("Left speaker…")
                             : measurer.state === "right" ? qsTr("Right speaker…")
@@ -172,21 +174,29 @@ Popup {
                         elide: Text.ElideRight
                         font.pixelSize: 11
                         color: popup.faint
-                        text: measurer.advice !== "" ? measurer.advice
+                        text: popup.asking ? qsTr("Usually just the room's echo. If you heard the tone stutter, measure again.")
+                            : measurer.advice !== "" ? measurer.advice
                             : qsTr("Pause all music first. You will hear a rising tone from each speaker.")
                     }
                 }
 
                 Button {
                     objectName: "removeButton"
-                    visible: popup.measured && !measurer.busy
+                    visible: popup.measured && !measurer.busy && !popup.asking
                     text: qsTr("Remove last")
                     onClicked: measurer.removeLast()
                 }
                 Button {
-                    objectName: "measureButton"
+                    objectName: "keepButton"
+                    visible: popup.asking
                     highlighted: true
-                    text: measurer.busy ? qsTr("Stop") : qsTr("Measure")
+                    text: qsTr("Keep it")
+                    onClicked: measurer.keep()
+                }
+                Button {
+                    objectName: "measureButton"
+                    highlighted: !popup.asking
+                    text: measurer.busy ? qsTr("Stop") : popup.asking ? qsTr("Measure again") : qsTr("Measure")
                     onClicked: measurer.busy ? measurer.stop() : measurer.measure()
                 }
             }

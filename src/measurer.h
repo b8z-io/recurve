@@ -27,6 +27,8 @@ class Measurer : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
+    // Not empty when a position waits for keep() or a new measure().
+    Q_PROPERTY(QString question READ question NOTIFY questionChanged)
     // About the last position: is the level right?
     Q_PROPERTY(QString advice READ advice NOTIFY resultChanged)
     Q_PROPERTY(int positions READ positions NOTIFY resultChanged)
@@ -59,6 +61,7 @@ public:
     bool busy() const { return m_state != QLatin1String("idle"); }
     double progress() const { return m_progress; }
     QString error() const { return m_error; }
+    QString question() const { return m_question; }
     QString advice() const { return m_advice; }
     int positions() const { return int(m_positions.size()); }
 
@@ -85,11 +88,16 @@ public:
     Q_INVOKABLE void measure();
     // Silent at once; the position being measured is dropped.
     Q_INVOKABLE void stop();
+    // Accepts the position in question, and others like it until startOver():
+    // the room does not change between them.
+    Q_INVOKABLE void keep();
     Q_INVOKABLE void removeLast();
     Q_INVOKABLE void startOver();
     // Hands the correction over through ready().
     Q_INVOKABLE void apply();
 
+    // Adds the two sweeps of one position, or asks first if one is in doubt.
+    void review(const SweepResult &left, const SweepResult &right);
     // The two sweeps of one position, from analyseSweep().
     void addPosition(const SweepResult &left, const SweepResult &right);
 
@@ -102,6 +110,7 @@ signals:
     void devicesChanged();
     void setupChanged();
     void stateChanged();
+    void questionChanged();
     void progressChanged();
     void targetChanged();
     void resultChanged();
@@ -115,6 +124,7 @@ private:
     };
 
     void setState(const QString &state, const QString &error = {});
+    void ask(const QString &question);
     void playNext();
     void onFinished(const QVector<float> &recording, int lead);
     void workOut();
@@ -130,10 +140,12 @@ private:
     SweepRecorder m_recorder;
     SweepSpec m_spec;
     SweepResult m_left;
+    SweepResult m_askedLeft, m_askedRight; // while there is a question
+    bool m_keepsDoubts = false;
     QTimer m_wait, m_workOut;
     int m_startDelay = 3000;
     QString m_state = QStringLiteral("idle");
-    QString m_error, m_advice;
+    QString m_error, m_question, m_advice;
     double m_progress = 0.0;
 
     QVector<Position> m_positions;

@@ -19,6 +19,9 @@ QVector<float> makeSweep(const SweepSpec &spec);
 struct SweepResult {
     bool ok = false;
     QString error;
+    // Set on a sweep that is usable but odd: some notes arrived out of step. A
+    // room's echoes do that, and so does lost sound; only a listener can tell.
+    QString doubt;
     // Direct sound sits at peakIndex. Scaled so that 1.0 is a path that
     // returns exactly what was played.
     QVector<float> impulse;

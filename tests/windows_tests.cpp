@@ -212,7 +212,7 @@ void WindowsTests::sweepsThroughWasapi() {
     // This machine is shared and the cable is software, so a stretch may get
     // lost. Then Recurve has to say so; it must never pass for a good sweep.
     SweepResult result;
-    for (int attempt = 0; attempt < 5 && !result.ok; ++attempt) {
+    for (int attempt = 0; attempt < 5 && (!result.ok || !result.doubt.isEmpty()); ++attempt) {
         SweepRecorder recorder;
         QSignalSpy finished(&recorder, &SweepRecorder::finished), failed(&recorder, &SweepRecorder::failed);
         recorder.start({output, input, SweepRecorder::Channel(channel), spec.rate, makeSweep(spec)});
@@ -237,12 +237,11 @@ void WindowsTests::sweepsThroughWasapi() {
         if (!folder.isEmpty())
             put(QStringLiteral("%1/%2-%3.f32").arg(folder, QString(QTest::currentDataTag()).replace(' ', '-')).arg(attempt),
                 QByteArray(reinterpret_cast<const char *>(recording.constData()), recording.size() * qsizetype(sizeof(float))));
-        if (!result.ok) {
-            qInfo().noquote() << "refused:" << result.error;
-            QVERIFY2(result.error.contains("missing"), qPrintable(result.error));
-        }
+        QVERIFY2(result.ok, qPrintable(result.error));
+        if (!result.doubt.isEmpty())
+            qInfo().noquote() << "in doubt:" << result.doubt;
     }
-    QVERIFY(result.ok);
+    QVERIFY(result.ok && result.doubt.isEmpty());
     const double level = impulseMagnitudeDb(result.impulse, spec.rate, 1000);
     double worst = 0;
     for (double freq = 25; freq < 18000; freq *= 1.1)
