@@ -156,7 +156,7 @@ still pointing up, **Measure left** and **Measure right** record the speakers
 almost without the room. With both, **Range: Full** also corrects the drivers and
 cabinets, up to 15 kHz.
 
-On Windows, **Timing** works on when sound arrives. **L/R** holds back the nearer
+**Timing** (on Linux from PipeWire 1.4) works on when sound arrives. **L/R** holds back the nearer
 speaker, and turns down the louder one. **Full** also lines up lows with highs
 inside each speaker, which needs three positions, delays everything by 20 ms, and
 only touches what is the same at every position.

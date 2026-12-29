@@ -15,11 +15,7 @@ constexpr auto kApoFile = "recurve.txt";
 QByteArray apoCurve(const QVector<Band> &left, const QVector<Band> &right, double preamp, const Timing &timing = {},
                     const QByteArray &name = {});
 
-// Equalizer APO only takes a filter made for the rate it runs at.
-inline constexpr int kApoRates[] = {44100, 48000, 88200, 96000, 176400, 192000};
-QByteArray apoFilterFile(const QByteArray &name, int rate, bool right);
-// 32-bit float WAV, one channel.
-QByteArray wavFile(const QVector<float> &samples, int rate);
+
 
 enum class ApoConfig {
     Fresh, // as installed, or empty: a demonstration nobody chose

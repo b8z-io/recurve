@@ -33,6 +33,14 @@ inline constexpr double kPhaseLatencyMs = 20.0;
 // The filter itself, for one speaker at one sampling rate. Flat in level.
 QVector<float> phaseFilter(const QVector<double> &laterMs, int rate);
 
+// The filters of a correction as files, for an engine that reads them itself.
+// Made for every rate it may run at, and named after what is in them.
+inline constexpr int kPhaseRates[] = {44100, 48000, 88200, 96000, 176400, 192000};
+QByteArray phaseName(const Timing &timing); // empty without a phase filter
+QByteArray phaseFileName(const QByteArray &name, int rate, bool right);
+// 32-bit float WAV, one channel.
+QByteArray wavFile(const QVector<float> &samples, int rate);
+
 // Impulse responses as kept: the direct sound this many samples in.
 inline constexpr int kKeptBefore = 960;
 inline constexpr int kKeptLength = 18240; // 380 ms at 48 kHz

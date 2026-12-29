@@ -7,9 +7,11 @@
 
 #include "backend.h"
 #include "dsp.h"
+#include "engine.h"
 #include "recorder.h"
 #include "simulated_pipewire.h"
 #include "sweep.h"
+#include "timing.h"
 
 namespace {
 
@@ -66,6 +68,7 @@ private slots:
     void sharedBandsReachBothSpeakers();
     void anOldEngineStillPlaysAndAsksForARestart();
     void theServicePlaysWhatTheWindowSaved();
+    void linesUpTheSpeakers();
 
 private:
     bool start(const QByteArray &modules) {
@@ -74,11 +77,12 @@ private:
     }
     // Largest difference from the bands, in dB; 999 when nothing was recorded.
     double difference(SweepRecorder::Channel channel, const QVector<Band> &bands, double preamp);
+    SweepResult through(SweepRecorder::Channel channel);
 
     std::unique_ptr<SimulatedPipewire> m_pipewire;
 };
 
-double EngineTests::difference(SweepRecorder::Channel channel, const QVector<Band> &bands, double preamp) {
+SweepResult EngineTests::through(SweepRecorder::Channel channel) {
     SweepSpec spec;
     spec.seconds = 1.5;
     SweepRecorder recorder;
@@ -93,10 +97,15 @@ double EngineTests::difference(SweepRecorder::Channel channel, const QVector<Ban
         done = true;
     });
     recorder.start({"recurve.sink", "recurve.out", channel, 48000, makeSweep(spec)});
-    if (!QTest::qWaitFor([&] { return done; }, 15000) || !result.ok) {
+    if (!QTest::qWaitFor([&] { return done; }, 15000) || !result.ok)
         qWarning().noquote() << "no measurement:" << result.error;
+    return result;
+}
+
+double EngineTests::difference(SweepRecorder::Channel channel, const QVector<Band> &bands, double preamp) {
+    const SweepResult result = through(channel);
+    if (!result.ok)
         return 999;
-    }
     double worst = 0;
     for (double freq = 25; freq < 18000; freq *= 1.1)
         worst = std::max(worst, std::abs(impulseMagnitudeDb(result.impulse, 48000, freq)
@@ -121,6 +130,9 @@ void EngineTests::eachSpeakerGetsItsOwnCurve() {
     QVERIFY(difference(SweepRecorder::Channel::Right, kLeft, kPreamp) > 3);
 
     backend.setBypass(true);
+    QTest::qWait(300);
+    QVERIFY(difference(SweepRecorder::Channel::Right, {}, backend.bypassDb()) < 0.1);
+    backend.setFair(false);
     QTest::qWait(300);
     QVERIFY(difference(SweepRecorder::Channel::Right, {}, 0) < 0.1);
 }
@@ -168,6 +180,55 @@ void EngineTests::theServicePlaysWhatTheWindowSaved() {
     Backend again;
     QCOMPARE(again.preamp(), kPreamp);
     QCOMPARE(again.side(), QString("left"));
+}
+
+// Loaded into the running engine, and out of it again. The microphone here
+// hears the left speaker.
+void EngineTests::linesUpTheSpeakers() {
+    if (!AudioEngine::alignsTime())
+        QSKIP("Needs PipeWire 1.4");
+    QByteArray config = shipped();
+    config.replace(R"(node.name = "recurve.out")", R"(node.name = "recurve.out" media.class = Audio/Source)");
+    if (!start(config))
+        QSKIP("Needs pipewire and wireplumber");
+    Timing timing;
+    for (int i = 0; i < 240; ++i) {
+        const double freq = 20.0 * std::pow(2.0, i / 24.0);
+        timing.left.append(freq > 40 && freq < 300 ? -4.0 * std::sin(M_PI * std::log(freq / 40) / std::log(300 / 40.0)) : 0.0);
+        timing.right.append(0.0);
+    }
+    timing.leftTrimDb = -2.0;
+    const auto late = [&] {
+        const SweepResult result = through(SweepRecorder::Channel::Left);
+        return lateness({result.impulse.mid(result.peakIndex - kKeptBefore, kKeptLength)}, 48000).ms[59];
+    };
+    {
+        Backend backend;
+        QTRY_VERIFY_WITH_TIMEOUT(backend.engineLive(), 5000);
+        backend.adoptCorrection("Untimed", kLeft, kRight, kPreamp);
+        QTest::qWait(500);
+        const double before = late();
+        backend.adoptCorrection("Timed", kLeft, kRight, kPreamp, timing);
+        QTest::qWait(800);
+        const double level = difference(SweepRecorder::Channel::Left, kLeft, kPreamp - 2.0);
+        const double sooner = before - late();
+        qInfo("with timing: within %.3f dB, 110 Hz comes %.2f ms sooner", level, sooner);
+        QVERIFY(level < 0.6);
+        QVERIFY(std::abs(sooner - 4.0) < 1.0);
+        backend.setTimed(false);
+        QTest::qWait(500);
+        QVERIFY(std::abs(before - late()) < 0.1);
+        QVERIFY(difference(SweepRecorder::Channel::Left, kLeft, kPreamp) < 0.2);
+        backend.setTimed(true);
+        QTest::qWait(500);
+    }
+    // It plays on with the window closed, and another window leaves it alone.
+    const auto isTimed = [&] { return difference(SweepRecorder::Channel::Left, kLeft, kPreamp - 2.0) < 0.6 && late() < -2.0; };
+    QVERIFY(isTimed());
+    Backend again;
+    QTRY_VERIFY_WITH_TIMEOUT(again.engineLive(), 5000);
+    QTest::qWait(500);
+    QVERIFY(isTimed());
 }
 
 int main(int argc, char *argv[]) {

@@ -33,8 +33,8 @@ public:
     int sinkId() const;
 
     // The whole curve for both speakers, changed in one go.
-    // Timing beyond the trims is for Windows so far.
     void play(const QVector<Band> &left, const QVector<Band> &right, double preamp, const Timing &timing = {});
+    // False where only the levels can be corrected.
     static bool alignsTime();
     void requestControls();
 

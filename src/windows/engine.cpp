@@ -6,10 +6,8 @@
 #include "apoconfig.h"
 #include "devices.h"
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
-#include <QJsonDocument>
 #include <QSettings>
 #include <QThread>
 #include <QTimer>
@@ -118,11 +116,10 @@ void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, do
     // one: the files come first, then the text that asks for them.
     QByteArray name;
     if (timing.phase()) {
-        const QByteArray what = QJsonDocument(timingToJson({0, 0, 0, 0, timing.left, timing.right})).toJson(QJsonDocument::Compact);
-        name = "recurve-phase-" + QCryptographicHash::hash(what, QCryptographicHash::Sha1).toHex().left(10);
-        for (const int rate : kApoRates) {
+        name = phaseName(timing);
+        for (const int rate : kPhaseRates) {
             for (const bool side : {false, true}) {
-                const QString path = d->folder + "/" + apoFilterFile(name, rate, side);
+                const QString path = d->folder + "/" + phaseFileName(name, rate, side);
                 if (QFile::exists(path) && name == d->filters)
                     continue;
                 if (!write(path, wavFile(phaseFilter(side ? timing.right : timing.left, rate), rate))) {

@@ -3,7 +3,9 @@
 #include "correction.h"
 #include "sweep.h"
 
+#include <QCryptographicHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 
 #include <algorithm>
 #include <cmath>
@@ -172,6 +174,40 @@ Timing timingFromJson(const QJsonObject &object) {
     if (!timing.phase())
         timing.left = timing.right = {};
     return timing;
+}
+
+QByteArray phaseName(const Timing &timing) {
+    if (!timing.phase())
+        return {};
+    const QJsonObject what = timingToJson({0, 0, 0, 0, timing.left, timing.right});
+    return "recurve-phase-" + QCryptographicHash::hash(QJsonDocument(what).toJson(QJsonDocument::Compact),
+                                                       QCryptographicHash::Sha1).toHex().left(10);
+}
+
+QByteArray phaseFileName(const QByteArray &name, int rate, bool right) {
+    return name + "-" + QByteArray::number(rate) + (right ? "-right.wav" : "-left.wav");
+}
+
+QByteArray wavFile(const QVector<float> &samples, int rate) {
+    QByteArray wav = "RIFF";
+    const auto little = [&](quint32 value, int bytes) {
+        for (int i = 0; i < bytes; ++i)
+            wav.append(char(value >> (8 * i)));
+    };
+    const quint32 bytes = quint32(samples.size()) * 4;
+    little(36 + bytes, 4);
+    wav += "WAVEfmt ";
+    little(16, 4);
+    little(3, 2); // float
+    little(1, 2);
+    little(quint32(rate), 4);
+    little(quint32(rate) * 4, 4);
+    little(4, 2);
+    little(32, 2);
+    wav += "data";
+    little(bytes, 4);
+    wav.append(reinterpret_cast<const char *>(samples.constData()), qsizetype(bytes));
+    return wav;
 }
 
 QVector<float> phaseFilter(const QVector<double> &laterMs, int rate) {
