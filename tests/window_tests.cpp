@@ -224,7 +224,7 @@ void WindowTests::explainsWhatItHeard() {
     auto *inside = qobject_cast<QQuickItem *>(explain->property("contentItem").value<QObject *>());
     QVERIFY(inside);
     for (QQuickItem *row : inside->childItems().first()->childItems())
-        QVERIFY2(row->width() <= inside->width() + 1, qPrintable(QString("%1 of %2").arg(row->width()).arg(inside->width())));
+        QTRY_VERIFY(row->width() <= inside->width() + 1); // laid out with the next frame
     window->resize(1200, 840);
     explain->setProperty("view", "timing");
     shot("timing-named");
