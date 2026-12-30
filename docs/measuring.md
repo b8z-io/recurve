@@ -130,19 +130,25 @@ With **Show FFT**, the raw spectrum lies behind.
 ![Room](../assets/measuring/room.png)
 
 Take a tape measure and type in the room, both speakers and the seat under
-**Measurements**, or drag them. Add the desk and the screens too: they are close,
-so their echoes are strong. Then press **This is my room**.
+**Measurements**, or drag them. The room starts empty. Then press **This is my
+room**.
 
 - **Speakers**: to the tweeter. With two pairs playing at once, the pair nearest
   your ears.
 - **Seat**: where the microphone stood for the first position.
+- **Things in the room.** Add the large ones: a coffee table, sofa, TV, cabinet,
+  bookcase, window or anything else. Each is a **box** or a **flat panel**, and
+  **hard** or **soft**. Soft means cushions, curtains and carpet: their echoes are
+  taken to be weak. A window is a hard panel at a wall. Recurve only ever puts an
+  echo down to a wall or to something you added.
 - **A few centimetres matter.** Recurve compares your numbers with the timing it
   measured between the speakers, and says so when they disagree.
 
 What you get:
 
 - **Echoes with names.** Each one Recurve heard, the surface it most likely came
-  off, and the spot on it. *Perhaps* means that the distance fits less well or
+  off, and the spot on it. *Perhaps* means that the distance fits less well,
+  that another surface fits about as well, which is common in a small room, or
   that it bounced twice, which many ways do.
 - **Booms.** Which walls hold the note. Point at one to see where in the room it
   is loud and where it is quiet.
@@ -152,8 +158,8 @@ The same reasons appear under Fit and Timing.
 
 **Before you buy a panel,** hang a thick blanket or lean a cushion at the spot and measure
 once more. That takes **Start over**, so use the correction first: it stays as a
-preset. If the echo is weaker, that was the place. A name comes from distance alone, and furniture you did not enter can be just as far
-away.
+preset. If the echo is weaker, that was the place. A name comes from distance and loudness alone, and something you did not enter can be
+just as far away.
 
 The room is taken to be a box. Sloping ceilings, alcoves and open doors are not in
 it. It only explains; the correction still comes from the microphone.
@@ -225,6 +231,7 @@ is never back in exactly the same place.
 
 | It says, or does | What to do |
 | --- | --- |
+| *The recording slipped* | The sweep lost its timing on the way, which no room does. Close other programs and **Measure again**. Tone is hardly affected, but echoes and timing are. |
 | *Notes near 250 Hz came 20 ms late* | Usually an echo in the room. Press **Keep it**. |
 | *Notes near 250 Hz came 11 ms early* | Some sound may have been lost. Press **Measure again**. |
 | *The sound broke up during the sweep* | Close other programs and try again. |

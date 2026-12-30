@@ -104,7 +104,19 @@ ScrollView {
             ColumnLayout {
                 id: entry
                 required property int index
-                readonly property var thing: root.room.things[index] || ({"name": "", "upright": false, "corner": [0, 0, 0], "across": 0, "along": 0})
+                readonly property var thing: root.room.things[index] || ({"name": "", "corner": [0, 0, 0], "size": [1, 1, 1], "soft": false})
+                readonly property int thin: thing.size.indexOf(0) // the direction a panel is flat in, or -1
+                function set(how) { root.change((r) => how(r.things[entry.index])) }
+                // Flat in one direction, or in none.
+                function flatten(axis) {
+                    set((t) => {
+                        for (var i = 0; i < 3; i++)
+                            if (t.size[i] === 0)
+                                t.size[i] = 0.4
+                        if (axis >= 0)
+                            t.size[axis] = 0
+                    })
+                }
                 Layout.fillWidth: true
                 spacing: 4
                 RowLayout {
@@ -126,31 +138,83 @@ ScrollView {
                         onClicked: root.change((r) => r.things.splice(entry.index, 1))
                     }
                 }
+                RowLayout {
+                    spacing: 12
+                    Choice {
+                        sides: 9
+                        options: [["box", qsTr("Box")], ["panel", qsTr("Flat panel")]]
+                        chosen: entry.thin < 0 ? "box" : "panel"
+                        // Flat where it is thinnest already.
+                        onPicked: (key) => {
+                            var size = entry.thing.size
+                            if (key !== chosen)
+                                entry.flatten(key === "box" ? -1 : size.indexOf(Math.min(size[0], size[1], size[2])))
+                        }
+                    }
+                    Choice {
+                        sides: 9
+                        options: [["hard", qsTr("Hard")], ["soft", qsTr("Soft")]]
+                        chosen: entry.thing.soft ? "soft" : "hard"
+                        onPicked: (key) => entry.set((t) => t.soft = key === "soft")
+                    }
+                }
+                Choice {
+                    visible: entry.thin >= 0
+                    sides: 9
+                    options: [["2", qsTr("Lies flat")], ["1", qsTr("Faces front")], ["0", qsTr("Faces the side")]]
+                    chosen: String(entry.thin)
+                    onPicked: (key) => entry.flatten(Number(key))
+                }
                 GridLayout {
                     columns: 3
                     columnSpacing: 8
                     rowSpacing: 4
-                    Size { label: qsTr("From left wall"); value: entry.thing.corner[0]; onEdited: (v) => root.change((r) => r.things[entry.index].corner[0] = v) }
-                    Size { label: qsTr("From front wall"); value: entry.thing.corner[1]; onEdited: (v) => root.change((r) => r.things[entry.index].corner[1] = v) }
-                    Size { label: entry.thing.upright ? qsTr("Bottom edge, height") : qsTr("Height"); value: entry.thing.corner[2]; onEdited: (v) => root.change((r) => r.things[entry.index].corner[2] = v) }
-                    Size { label: qsTr("Left to right"); value: entry.thing.across; onEdited: (v) => root.change((r) => r.things[entry.index].across = v) }
-                    Size { label: entry.thing.upright ? qsTr("Bottom to top") : qsTr("Front to back"); value: entry.thing.along; onEdited: (v) => root.change((r) => r.things[entry.index].along = v) }
+                    Size { label: qsTr("From left wall"); value: entry.thing.corner[0]; onEdited: (v) => entry.set((t) => t.corner[0] = v) }
+                    Size { label: qsTr("From front wall"); value: entry.thing.corner[1]; onEdited: (v) => entry.set((t) => t.corner[1] = v) }
+                    Size { label: qsTr("From floor"); value: entry.thing.corner[2]; onEdited: (v) => entry.set((t) => t.corner[2] = v) }
+                    Size { visible: entry.thin !== 0; label: qsTr("Left to right"); value: entry.thing.size[0]; onEdited: (v) => entry.set((t) => t.size[0] = Math.max(v, 0.05)) }
+                    Size { visible: entry.thin !== 1; label: qsTr("Front to back"); value: entry.thing.size[1]; onEdited: (v) => entry.set((t) => t.size[1] = Math.max(v, 0.05)) }
+                    Size { visible: entry.thin !== 2; label: qsTr("Bottom to top"); value: entry.thing.size[2]; onEdited: (v) => entry.set((t) => t.size[2] = Math.max(v, 0.05)) }
                 }
             }
         }
-        RowLayout {
-            Layout.topMargin: 6
+        Heading { text: qsTr("Things in the room") }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Large ones between or beside the speakers and the seat matter most. Echoes are only ever put down to what is entered here.")
+            color: root.faint
+            font.pixelSize: 12
+        }
+        Flow {
+            Layout.fillWidth: true
             visible: root.room.things.length < 12
-            Button {
-                objectName: "addDesk"
-                text: qsTr("+ Desk or table")
-                font.pixelSize: 11
-                onClicked: root.change((r) => r.things.push({"name": qsTr("desk"), "upright": false, "corner": [0.5, 0.8, 0.74], "across": 1.4, "along": 0.7}))
-            }
-            Button {
-                text: qsTr("+ Screen")
-                font.pixelSize: 11
-                onClicked: root.change((r) => r.things.push({"name": qsTr("screen"), "upright": true, "corner": [0.8, 0.8, 0.85], "across": 0.8, "along": 0.36}))
+            spacing: 6
+            Repeater {
+                // Name, corner, size and soft, roughly where such a thing goes.
+                model: {
+                    var w = root.room.width, l = root.room.length, seat = root.room.seat
+                    return [
+                        [qsTr("coffee table"), [seat[0] - 0.55, seat[1] - 1.2, 0.42], [1.1, 0.6, 0], false],
+                        [qsTr("sofa"), [seat[0] - 1, seat[1] - 0.5, 0], [2, 0.9, 0.8], true],
+                        [qsTr("TV"), [w / 2 - 0.6, 0.1, 0.6], [1.2, 0, 0.7], false],
+                        [qsTr("cabinet"), [w / 2 - 0.75, 0, 0], [1.5, 0.45, 0.5], false],
+                        [qsTr("bookcase"), [0, l * 0.6, 0], [0.3, 0.9, 1.9], false],
+                        [qsTr("window"), [w, l / 2 - 0.6, 0.9], [0, 1.2, 1.2], false],
+                        [qsTr("other"), [w / 2 - 0.25, l / 2 - 0.25, 0], [0.5, 0.5, 0.5], false]
+                    ]
+                }
+                Button {
+                    required property int index
+                    required property var modelData
+                    objectName: "addThing" + index
+                    text: "+ " + modelData[0]
+                    font.pixelSize: 11
+                    onClicked: {
+                        var one = {"name": modelData[0], "corner": modelData[1], "size": modelData[2], "soft": modelData[3]}
+                        root.change((r) => r.things.push(one))
+                    }
+                }
             }
         }
         Button {

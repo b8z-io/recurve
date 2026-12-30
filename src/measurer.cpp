@@ -255,6 +255,8 @@ void Measurer::setTiming(const QString &mode) {
 QString Measurer::questionHint() const {
     if (m_question.isEmpty())
         return {};
+    if (m_askedLeft.slipped || m_askedRight.slipped)
+        return tr("No room does that. Measure again, with other programs closed.");
     // Echoes come after the sound. Early is what a hole in the sweep looks like.
     return m_question.contains(tr("early")) ? tr("Early can mean that some sound was lost. Best measure again.")
                                             : tr("Usually just the room's echo. If you heard the tone stutter, measure again.");
@@ -505,7 +507,8 @@ void Measurer::review(const SweepResult &left, const SweepResult &right) {
         doubts << tr("Left speaker: %1").arg(left.doubt);
     if (!right.doubt.isEmpty())
         doubts << tr("Right speaker: %1").arg(right.doubt);
-    if (doubts.isEmpty() || m_keepsDoubts) {
+    // Whatever was kept before, a slip is worth asking about.
+    if (doubts.isEmpty() || (m_keepsDoubts && !left.slipped && !right.slipped)) {
         addPosition(left, right);
         // Kept without asking, so at least say it.
         if (!doubts.isEmpty()) {
@@ -522,10 +525,14 @@ void Measurer::review(const SweepResult &left, const SweepResult &right) {
 void Measurer::keep() {
     if (busy() || m_question.isEmpty())
         return;
-    m_keepsDoubts = true;
-    const SweepResult left = m_askedLeft, right = m_askedRight;
+    SweepResult left = m_askedLeft, right = m_askedRight;
+    if (!left.slipped && !right.slipped)
+        m_keepsDoubts = true;
+    const QString doubts = m_question;
     ask({});
-    review(left, right);
+    addPosition(left, right);
+    m_advice = tr("Kept. %1").arg(doubts);
+    emit resultChanged();
 }
 
 void Measurer::addPosition(const SweepResult &left, const SweepResult &right) {
@@ -691,6 +698,7 @@ QVariantMap Measurer::explain(bool right, const Correction &correction, const Co
             reflections.append(QVariantMap{{"ms", echo.ms}, {"db", echo.db}, {"metres", echo.ms * 0.343}});
     }
     map.insert("echoes", reflections);
+    map.insert("slippedMs", slippedMs(heard.impulse, kRate));
     const Lined &lined = m_lined[right];
     map.insert("late", numbers(lined.before.ms));
     map.insert("steady", numbers(lined.before.steady));

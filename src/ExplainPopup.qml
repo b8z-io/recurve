@@ -66,6 +66,9 @@ Popup {
         } else if (view === "timing") {
             if (measurer.result.timing)
                 list.push(["i", "#B8A78E", qsTr("Timing"), measurer.result.timing])
+            if (shown.slippedMs)
+                list.push(["!", "#E07A5F", qsTr("This sweep slipped"),
+                           qsTr("Treble and midrange came %1 ms apart, which no room does. The echoes below cannot be trusted. Start over and measure again.").arg(Math.abs(shown.slippedMs).toFixed(1))])
             var named = roomKnown ? place.echoes || [] : []
             var echoes = shown.echoes || []
             for (i = 0; i < echoes.length; i++) {

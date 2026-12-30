@@ -481,7 +481,7 @@ ApplicationWindow {
                 id: nameField
                 Layout.fillWidth: true
                 text: backend.presetName
-                placeholderText: qsTr("Name, e.g. Office 13 Sep")
+                placeholderText: qsTr("Name, e.g. Living room 13 Sep")
                 onAccepted: {
                     backend.savePreset(text)
                     savePopup.close()

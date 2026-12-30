@@ -59,6 +59,7 @@ private slots:
     void averagesPositions();
     void hearsAQuietSweepOverRumble();
     void followsSoundRoundARoom();
+    void tellsASlipFromARoom();
     void namesWhatItHeard();
     void saysWhenTheRoomIsWrong();
     void keepsARoomInsideItsWalls();
@@ -277,25 +278,54 @@ void CorrectionTests::followsSoundRoundARoom() {
     QCOMPARE(count[1], 18);
 
     // A low table catches what would have reached the floor.
-    room.things = {{"table", false, {0.5, 2.0, 0.2}, 1.5, 1.0}};
+    room.things = {{"table", {0.5, 2.0, 0.2}, {1.5, 1.0, 0.0}}};
     for (const Path &path : soundPaths(room, false))
         QVERIFY(path.surfaces != QVector<int>{4} || path.blocked);
 
-    // A desk half way adds its own bounce, and hides nothing at ear height.
-    room.things = {{"desk", false, {0.5, 2.0, 0.7}, 1.5, 1.0}};
-    bool desk = false;
+    // A higher one half way adds its own bounce, and hides nothing at ear height.
+    room.things = {{"table", {0.5, 2.0, 0.7}, {1.5, 1.0, 0.0}}};
+    bool table = false;
     for (const Path &path : soundPaths(room, false)) {
         if (path.surfaces == QVector<int>{6}) {
-            desk = true;
+            table = true;
             QVERIFY(std::abs(path.extra - (std::sqrt(9.36) - 3.0)) < 1e-9);
         }
         if (path.surfaces == QVector<int>{5})
             QVERIFY(!path.blocked);
     }
-    QVERIFY(desk);
+    QVERIFY(table);
     QVERIFY(inTheWay(room, false).isEmpty());
-    room.speaker[0].z = 0.3; // under the desk
-    QCOMPARE(inTheWay(room, false), QStringList{"desk"});
+    room.speaker[0].z = 0.3; // under the table
+    QCOMPARE(inTheWay(room, false), QStringList{"table"});
+    room.speaker[0].z = 1.0;
+
+    // As a box it does the same, once, and shuts in nothing that is inside it.
+    const auto bounces = [&](int surface) {
+        QVector<Path> found;
+        for (const Path &path : soundPaths(room, false)) {
+            if (path.surfaces == QVector<int>{surface} && !path.blocked)
+                found << path;
+        }
+        return found;
+    };
+    room.things = {{"chest", {0.5, 2.0, 0.0}, {1.5, 1.0, 0.7}}};
+    QCOMPARE(bounces(6).size(), 1);
+    QVERIFY(bounces(6).first().level && std::abs(bounces(6).first().extra - (std::sqrt(9.36) - 3.0)) < 1e-9);
+    QVERIFY(bounces(4).isEmpty());
+    const double hard = bounces(6).first().db;
+    room.things[0].soft = true;
+    QVERIFY(bounces(6).first().db < hard - 6.0);
+    room.things = {{"sofa", {0.2, 3.5, 0.0}, {2.0, 1.0, 1.2}, true}}; // round the seat
+    QVERIFY(inTheWay(room, false).isEmpty());
+    QVERIFY(!bounces(0).isEmpty());
+    // A window stands in for its part of the wall, on any wall.
+    room.things = {{"window", {0.0, 2.0, 0.5}, {0.0, 1.0, 1.0}}};
+    QVERIFY(bounces(0).isEmpty());
+    QCOMPARE(bounces(6).size(), 1);
+    QVERIFY(!bounces(6).first().level);
+    room.things = {{"door", {0.5, 0.0, 0.0}, {1.0, 0.0, 2.0}}};
+    QVERIFY(bounces(2).isEmpty());
+    QCOMPARE(bounces(6).size(), 1);
 
     const QVector<Mode> modes = roomModes(room, 100.0);
     QVERIFY(std::abs(modes[0].freq - 34.3) < 1e-9);
@@ -304,12 +334,59 @@ void CorrectionTests::followsSoundRoundARoom() {
     QVERIFY(modeAt(room, modes[1], {4.0, 0.0, 0.0}) > 0.999);
 }
 
+// Rooms of every size never look slipped; the same with a sliding clock do.
+void CorrectionTests::tellsASlipFromARoom() {
+    std::mt19937 random(11);
+    const auto any = [&](double from, double to) { return std::uniform_real_distribution<double>(from, to)(random); };
+    int alarms = 0, missed = 0;
+    constexpr int rooms = 200;
+    for (int round = 0; round < rooms; ++round) {
+        Room room;
+        room.width = any(2.0, 6.0), room.length = any(2.0, 7.0), room.height = any(2.2, 3.0);
+        room.speaker[0] = {any(0.2, room.width * 0.4), any(0.2, 0.8), any(0.4, 1.3)};
+        room.seat = {room.width * any(0.35, 0.65), room.length * any(0.45, 0.9), any(0.9, 1.3)};
+        if (round % 2)
+            room.things = {{"table", {room.seat.x - 0.5, room.seat.y * 0.5, any(0.3, 0.7)}, {1.0, 0.5, 0.0}}};
+        std::vector<std::complex<double>> x(32768);
+        x[4800] = 1.0;
+        const double hard = any(0.5, 0.95);
+        for (const Path &path : soundPaths(room, false)) {
+            if (!path.blocked)
+                x[size_t(4800 + 48.0 * 1000.0 * path.extra / kSoundSpeed)] +=
+                    std::pow(10.0, path.db / 20.0) * std::pow(hard, path.off.size());
+        }
+        const auto slip = [&](double msPerOctave) {
+            std::vector<std::complex<double>> y = x;
+            transform(y, false);
+            double phase = 0.0;
+            const double bin = 48000.0 / double(y.size());
+            for (size_t i = 1; i < y.size() / 2; ++i) {
+                const double freq = double(i) * bin;
+                const double late = msPerOctave * std::clamp(std::log2(8000.0 / freq), 0.0, 4.0) / 1000.0;
+                phase -= 2.0 * M_PI * late * bin;
+                y[i] *= std::polar(1.0, phase);
+                y[y.size() - i] = std::conj(y[i]);
+            }
+            transform(y, true);
+            QVector<float> impulse;
+            for (const auto &value : y)
+                impulse.append(float(value.real()));
+            return slippedMs(impulse, 48000);
+        };
+        alarms += slip(0.0) != 0.0;
+        missed += (slip(1.0) <= 0.0) + (slip(-1.0) >= 0.0);
+    }
+    qInfo("%d of %d rooms wrongly doubted, %d of %d slips missed", alarms, rooms, missed, 2 * rooms);
+    QVERIFY(alarms <= rooms / 50);
+    QVERIFY(missed <= rooms / 25);
+}
+
 // Rooms played through the echo finder itself: every way of one and two bounces
 // sounds, and the places are a little off what was typed.
 void CorrectionTests::namesWhatItHeard() {
     std::mt19937 random(5);
     const auto any = [&](double from, double to) { return std::uniform_real_distribution<double>(from, to)(random); };
-    int single = 0, right = 0, either = 0, stray = 0, strayNamed = 0;
+    int single = 0, right = 0, either = 0, stray = 0, strayNamed = 0, sure = 0, sureWrong = 0;
     for (int round = 0; round < 120; ++round) {
         Room room;
         room.use = true;
@@ -351,6 +428,10 @@ void CorrectionTests::namesWhatItHeard() {
             const int path = said.value("path").toInt();
             const bool exact = path >= 0 && side.value("paths").toList()[path].toMap().value("name") == was->off.first();
             right += exact;
+            if (path >= 0 && !said.value("title").toString().contains("perhaps")) {
+                ++sure;
+                sureWrong += !exact;
+            }
             either += exact || said.value("text").toString().contains(was->off.first());
         }
         // Something that was never entered.
@@ -358,8 +439,8 @@ void CorrectionTests::namesWhatItHeard() {
         ++stray;
         strayNamed += said.value("path").toInt() >= 0 && !said.value("title").toString().contains("perhaps");
     }
-    qInfo("of %d single bounces %d named, %d named or offered; %d of %d strangers mistaken for a wall", single, right,
-          either, strayNamed, stray);
+    qInfo("of %d single bounces %d named, %d named or offered, %d for sure and %d of those wrongly; "
+          "%d of %d strangers mistaken for a wall", single, right, either, sure, sureWrong, strayNamed, stray);
     QVERIFY(single > 150);
     QVERIFY(right > 0.9 * single);
     QVERIFY(strayNamed < 0.3 * stray);
@@ -406,15 +487,25 @@ void CorrectionTests::keepsARoomInsideItsWalls() {
     Room room;
     room.use = true;
     room.width = 2.1;
-    room.things = {{"desk", false, {0.2, 0.3, 0.74}, 1.5, 0.7}, {"screen", true, {0.4, 0.3, 0.9}, 0.8, 0.4}};
+    room.things = {{"table", {0.2, 0.3, 0.74}, {1.5, 0.7, 0.0}}, {"TV", {0.4, 0.3, 0.9}, {0.8, 0.0, 0.4}, true}};
     room.speaker[1].x = 1.8;
     room.seat.x = 1.0;
     QCOMPARE(roomToJson(roomFromJson(roomToJson(room))), roomToJson(room));
     room.speaker[1].x = 9.0;
-    room.things[0].across = 7.0;
+    room.things[0].size.x = 7.0;
     const Room held = roomFromJson(roomToJson(room));
     QVERIFY(held.speaker[1].x < 2.1);
-    QVERIFY(held.things[0].corner.x + held.things[0].across <= 2.1 + 1e-9);
+    QVERIFY(held.things[0].corner.x + held.things[0].size.x <= 2.1 + 1e-9);
+    // As 0.8.0 saved them, and a size that is nothing at all.
+    const Room old = roomFromJson({{"things", QJsonArray{
+        QJsonObject{{"name", "table"}, {"upright", false}, {"corner", QJsonArray{0.5, 0.8, 0.74}}, {"across", 1.4}, {"along", 0.7}},
+        QJsonObject{{"name", "TV"}, {"upright", true}, {"corner", QJsonArray{0.8, 0.8, 0.85}}, {"across", 0.8}, {"along", 0.36}},
+        QJsonObject{{"name", "dot"}, {"size", QJsonArray{0, 0, 0}}}}}});
+    QCOMPARE(old.things.size(), 3);
+    QVERIFY(old.things[0].size.y == 0.7 && old.things[0].size.z == 0.0);
+    QVERIFY(old.things[1].size.y == 0.0 && old.things[1].size.z == 0.36);
+    QVERIFY(old.things[2].size.x == 0.0 && old.things[2].size.y > 0.0 && old.things[2].size.z > 0.0);
+    QVERIFY(Room().things.isEmpty()); // a room starts empty
     // Nonsense is a room like any other.
     QVERIFY(!roomFromJson({{"width", -4}, {"seat", "here"}, {"things", 3}}).use);
     QVERIFY(!soundPaths(roomFromJson({{"width", 0}, {"length", 1e9}}), true).isEmpty());

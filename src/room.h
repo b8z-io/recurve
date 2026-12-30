@@ -19,13 +19,12 @@ struct Point {
     double x = 0.0, y = 0.0, z = 0.0;
 };
 
-// Something flat in the room. A top lies level, `across` wide and `along`
-// towards the back. An upright faces the seat, `across` wide and `along` high.
+// Something in the room: a box, or a flat panel when one of its sizes is 0.
 struct Thing {
     QString name;
-    bool upright = false;
     Point corner; // the lowest numbers of it
-    double across = 1.0, along = 0.6;
+    Point size{0.5, 0.5, 0.5}; // left to right, front to back, up
+    bool soft = false; // soaks up most of the treble instead of returning it
 };
 
 struct Room {
@@ -42,9 +41,11 @@ Room roomFromJson(const QJsonObject &object); // everything held inside the wall
 struct Path {
     QStringList off;       // their names, in order
     QVector<int> surfaces; // 0 to 5 are left, right, front, back, floor, ceiling; then the things
+    bool level = false;    // the first of them lies flat
+    bool soft = false;
     QVector<Point> points; // speaker, where it bounces, seat
     double extra = 0.0;    // metres beyond the direct sound
-    double db = 0.0;       // against the direct sound, if nothing were soaked up
+    double db = 0.0;       // against the direct sound, if only soft things soaked it up
     bool blocked = false;  // something stands in the way
 };
 QVector<Path> soundPaths(const Room &room, bool right);

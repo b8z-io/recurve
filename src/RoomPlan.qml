@@ -129,14 +129,14 @@ Item {
         ctx.fillText(qsTr("From above: the front wall, %1 m").arg(Number(r.width).toFixed(2)), root.planX + r.width * s / 2, root.planY - 12)
         ctx.fillText(qsTr("From the side: front to back, %1 m").arg(Number(r.length).toFixed(2)), root.sideX + r.length * s / 2, root.sideY - 12)
 
-        // Desks and screens.
+        // What stands in the room; what is soft has a dashed edge.
         for (var t = 0; t < r.things.length; t++) {
             var thing = r.things[t], a = thing.corner
-            var far = thing.upright ? [a[0] + thing.across, a[1], a[2] + thing.along]
-                                    : [a[0] + thing.across, a[1] + thing.along, a[2]]
+            var far = [a[0] + thing.size[0], a[1] + thing.size[1], a[2] + thing.size[2]]
             ctx.fillStyle = "#3B3432"
             ctx.strokeStyle = "#9C9188"
             ctx.lineWidth = 1
+            ctx.setLineDash(thing.soft ? [4, 3] : [])
             var views = [plan, side]
             for (var v = 0; v < 2; v++) {
                 var p1 = views[v](a), p2 = views[v](far)
@@ -151,6 +151,7 @@ Item {
                 }
             }
         }
+        ctx.setLineDash([])
 
         function way(points, colour, width_, strength, dots) {
             ctx.globalAlpha = strength

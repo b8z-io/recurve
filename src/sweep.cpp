@@ -102,6 +102,64 @@ QString outOfStep(const SweepResult &result, int rate) {
 
 } // namespace
 
+double slippedMs(const QVector<float> &impulse, int rate) {
+    constexpr double kMost = 0.7; // drivers a hand's breadth apart in depth, and to spare
+    constexpr size_t kSize = 16384;
+    qsizetype loudest = 0;
+    for (qsizetype i = 0; i < impulse.size(); ++i)
+        loudest = std::abs(impulse[i]) > std::abs(impulse[loudest]) ? i : loudest;
+    if (impulse.isEmpty() || impulse[loudest] == 0.0f)
+        return 0.0;
+    const qsizetype from = std::max<qsizetype>(0, loudest - rate / 50);
+    std::vector<Complex> spectrum(kSize);
+    for (size_t i = 0; i < size_t(rate / 12) && from + qsizetype(i) < impulse.size(); ++i)
+        spectrum[i] = impulse[from + qsizetype(i)];
+    transform(spectrum, false);
+
+    // The loudness of a half-octave over time, evened a little.
+    const int span = rate / 12;
+    const auto envelope = [&](double centre) {
+        std::vector<Complex> band(kSize);
+        for (size_t i = 1; i < kSize / 2; ++i) {
+            const double distance = std::log2(double(i) * rate / double(kSize) / centre) / 0.5;
+            if (std::abs(distance) < 1.0)
+                band[i] = spectrum[i] * (0.5 + 0.5 * std::cos(M_PI * distance));
+        }
+        transform(band, true);
+        std::vector<double> loud;
+        for (int i = 0; i < span; ++i)
+            loud.push_back(std::abs(band[size_t(i)]));
+        return loud;
+    };
+    // Every note hears the same echoes in the same order. How far one band has
+    // to be moved to lie on another is therefore the clock's doing.
+    const int most = rate / 125;
+    const auto behind = [&](const std::vector<double> &low, const std::vector<double> &high) {
+        double best = -1.0;
+        int at = 0;
+        for (int lag = -most; lag <= most; lag += 2) {
+            double sum = 0.0;
+            for (int i = most; i < span - most; ++i)
+                sum += high[size_t(i)] * low[size_t(i + lag)];
+            if (sum > best) {
+                best = sum;
+                at = lag;
+            }
+        }
+        return 1000.0 * at / rate;
+    };
+    std::vector<double> late;
+    const std::vector<double> treble[] = {envelope(8000.0), envelope(11314.0)};
+    for (const double centre : {1414.0, 2000.0, 2828.0}) {
+        const std::vector<double> low = envelope(centre);
+        for (const std::vector<double> &high : treble)
+            late.push_back(behind(low, high));
+    }
+    std::sort(late.begin(), late.end());
+    const double typical = 0.5 * (late[2] + late[3]);
+    return std::abs(typical) > kMost ? typical : 0.0;
+}
+
 // In-place radix-2 transform; size must be a power of two.
 void transform(std::vector<std::complex<double>> &x, bool inverse) {
     const size_t n = x.size();
@@ -231,6 +289,10 @@ SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepS
         return result;
     }
     result.doubt = outOfStep(result, spec.rate);
+    if (const double slip = slippedMs(result.impulse, spec.rate); slip != 0.0) {
+        result.slipped = true;
+        result.doubt = tr("the recording slipped: treble and midrange came %1 ms apart.").arg(std::abs(slip), 0, 'f', 1);
+    }
     result.ok = true;
     return result;
 }

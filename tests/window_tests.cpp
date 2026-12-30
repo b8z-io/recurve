@@ -192,10 +192,32 @@ void WindowTests::explainsWhatItHeard() {
     shot("room-numbers");
     QObject *numbers = explain->findChild<QObject *>("roomNumbers");
     QVERIFY(numbers && numbers->property("visible").toBool());
+    // Empty until something is added, and every kind can be.
+    const auto things = [&] { return measurer.room().value("things").toList(); };
+    QVERIFY(things().isEmpty());
+    for (int i = 0; i < 7; ++i) {
+        QQuickItem *add = find(qobject_cast<QQuickItem *>(numbers), QString("addThing%1").arg(i));
+        QVERIFY(add);
+        QMetaObject::invokeMethod(add, "clicked");
+        QCOMPARE(things().size(), i + 1);
+    }
+    // The first is a hard panel lying flat; make it a soft box.
+    const auto pick = [&](const char *name) {
+        QQuickItem *option = find(qobject_cast<QQuickItem *>(numbers), name);
+        return option && QMetaObject::invokeMethod(option, "clicked");
+    };
+    QVERIFY(!things()[0].toMap().value("soft").toBool() && things()[0].toMap().value("size").toList()[2].toDouble() == 0.0);
+    QVERIFY(pick("choice-soft") && pick("choice-box"));
+    QVERIFY(things()[0].toMap().value("soft").toBool() && things()[0].toMap().value("size").toList()[2].toDouble() > 0.0);
+    QVERIFY(pick("choice-panel") && pick("choice-0"));
+    QCOMPARE(things()[0].toMap().value("size").toList()[0].toDouble(), 0.0);
+    QVERIFY(things()[0].toMap().value("size").toList()[2].toDouble() > 0.0);
+    shot("room-things");
     // As PretendRoom has it: echoes 0.86, 1.82 and 2.88 m longer.
     measurer.setRoom(R"({"width": 3.4, "length": 4.3, "height": 2.4, "left": [0.75, 0.5, 1.0], "right": [2.6, 0.55, 1.0],
-                         "seat": [1.7, 2.6, 1.15], "things": [{"name": "desk", "upright": false, "corner": [0.5, 0.9, 0.74],
-                         "across": 2.2, "along": 0.8}, {"name": "screen", "upright": true, "corner": [1.3, 1.0, 0.85], "across": 0.8, "along": 0.36}]})");
+                         "seat": [1.7, 2.6, 1.15], "things": [{"name": "coffee table", "corner": [1.1, 1.3, 0.42], "size": [1.2, 0.6, 0]},
+                         {"name": "sofa", "corner": [0.7, 2.3, 0], "size": [2, 0.9, 0.8], "soft": true},
+                         {"name": "cabinet", "corner": [1.1, 0, 0], "size": [1.1, 0.4, 0.5]}]})");
     shot("room-numbers-own");
     QMetaObject::invokeMethod(numbers->findChild<QObject *>("useRoom"), "clicked");
     QVERIFY(!numbers->property("visible").toBool());
@@ -206,6 +228,20 @@ void WindowTests::explainsWhatItHeard() {
         explain->setProperty("chosen", i);
         shot(QString("room-%1").arg(i));
     }
+    // A slip is asked about even by someone who keeps every other doubt.
+    SweepResult slipped = PretendRoom{true, 1}.measure();
+    slipped.doubt = "slipped", slipped.slipped = true;
+    const int before = measurer.positions();
+    measurer.review(slipped, slipped);
+    QCOMPARE(measurer.positions(), before);
+    QVERIFY(measurer.questionHint().contains("Measure again"));
+    measurer.keep();
+    QCOMPARE(measurer.positions(), before + 1);
+    measurer.review(slipped, slipped);
+    QCOMPARE(measurer.positions(), before + 1);
+    measurer.keep();
+    measurer.removeLast();
+    measurer.removeLast();
     // Only next to the numbers can the seat be dragged, and all is worked out anew.
     explain->setProperty("typing", true);
     auto *plan = explain->findChild<QQuickItem *>("roomPlan");

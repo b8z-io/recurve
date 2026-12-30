@@ -17,11 +17,17 @@ Point operator*(const Point &a, double by) { return {a.x * by, a.y * by, a.z * b
 double dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 double distance(const Point &a, const Point &b) { return std::sqrt(dot(a - b, a - b)); }
 
+// What a soft surface takes from 1 to 6 kHz, where echoes are heard.
+constexpr double kSoftDb = 8.0;
+// Nearer to a wall than this, a thing stands against it.
+constexpr double kAgainst = 0.01;
+
 // A flat rectangle at any angle, so that a scan can bring its own.
 struct Surface {
     QString name;
     Point corner, across, along; // the two sides, at right angles
-    bool wall = false;
+    int owner = 0; // as in Path::surfaces
+    bool soft = false;
 
     Point normal() const {
         const Point n{across.y * along.z - across.z * along.y, across.z * along.x - across.x * along.z,
@@ -30,6 +36,7 @@ struct Surface {
     }
     double height(const Point &p) const { return dot(p - corner, normal()); }
     Point mirrored(const Point &p) const { return p - normal() * (2.0 * height(p)); }
+    bool level() const { return std::abs(normal().z) > 0.7; }
     // Where the line between two points on opposite sides goes through it.
     bool crossed(const Point &a, const Point &b, Point *where) const {
         const double from = height(a), to = height(b);
@@ -42,36 +49,82 @@ struct Surface {
     }
 };
 
-QVector<Surface> surfacesOf(const Room &room) {
+double &part(Point &p, int axis) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
+double part(const Point &p, int axis) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
+
+bool within(const Thing &thing, const Point &p) {
+    for (int axis = 0; axis < 3; ++axis) {
+        const double from = part(thing.corner, axis), size = part(thing.size, axis);
+        if (size <= 0.0 || part(p, axis) <= from || part(p, axis) >= from + size)
+            return false;
+    }
+    return true;
+}
+
+// The six walls, then what each thing shows of itself to this speaker and seat.
+QVector<Surface> surfacesOf(const Room &room, const Point &speaker) {
     const double w = room.width, l = room.length, h = room.height;
-    QVector<Surface> all{{tr("left wall"), {0, 0, 0}, {0, l, 0}, {0, 0, h}, true},
-                         {tr("right wall"), {w, 0, 0}, {0, l, 0}, {0, 0, h}, true},
-                         {tr("front wall"), {0, 0, 0}, {w, 0, 0}, {0, 0, h}, true},
-                         {tr("back wall"), {0, l, 0}, {w, 0, 0}, {0, 0, h}, true},
-                         {tr("floor"), {0, 0, 0}, {w, 0, 0}, {0, l, 0}, true},
-                         {tr("ceiling"), {0, 0, h}, {w, 0, 0}, {0, l, 0}, true}};
-    for (const Thing &thing : room.things)
-        all.append({thing.name, thing.corner, {thing.across, 0, 0},
-                    thing.upright ? Point{0, 0, thing.along} : Point{0, thing.along, 0}, false});
+    const Point walls{w, l, h};
+    QVector<Surface> all{{tr("left wall"), {0, 0, 0}, {0, l, 0}, {0, 0, h}, 0},
+                         {tr("right wall"), {w, 0, 0}, {0, l, 0}, {0, 0, h}, 1},
+                         {tr("front wall"), {0, 0, 0}, {w, 0, 0}, {0, 0, h}, 2},
+                         {tr("back wall"), {0, l, 0}, {w, 0, 0}, {0, 0, h}, 3},
+                         {tr("floor"), {0, 0, 0}, {w, 0, 0}, {0, l, 0}, 4},
+                         {tr("ceiling"), {0, 0, h}, {w, 0, 0}, {0, l, 0}, 5}};
+    for (int i = 0; i < room.things.size(); ++i) {
+        const Thing &thing = room.things[i];
+        // A speaker let into a cabinet, or a head among the cushions, is not
+        // shut in by them.
+        if (within(thing, speaker) || within(thing, room.seat))
+            continue;
+        for (int axis = 0; axis < 3; ++axis) {
+            const int one = (axis + 1) % 3, other = (axis + 2) % 3;
+            const double from = part(thing.corner, axis), size = part(thing.size, axis);
+            if (part(thing.size, one) <= 0.0 || part(thing.size, other) <= 0.0)
+                continue;
+            Point across, along;
+            part(across, one) = part(thing.size, one);
+            part(along, other) = part(thing.size, other);
+            const auto add = [&](double at) {
+                Point corner = thing.corner;
+                part(corner, axis) = at;
+                all.append({thing.name, corner, across, along, 6 + i, thing.soft});
+            };
+            if (size <= 0.0) {
+                // A window in a wall counts instead of the wall, so just before it.
+                add(std::clamp(from, kAgainst / 2, part(walls, axis) - kAgainst / 2));
+                continue;
+            }
+            // The side against a wall or on the floor is out of reach.
+            if (from > kAgainst)
+                add(from);
+            if (from + size < part(walls, axis) - kAgainst)
+                add(from + size);
+        }
+    }
     return all;
 }
 
-bool blocked(const QVector<Surface> &all, const Point &a, const Point &b, int except1, int except2) {
+bool blocked(const QVector<Surface> &all, const Point &a, const Point &b) {
     for (int i = 6; i < all.size(); ++i) {
+        // What it bounces off is touched, not crossed.
         Point where;
-        if (i != except1 && i != except2 && all[i].crossed(a, b, &where))
+        if (all[i].crossed(a, b, &where))
             return true;
     }
     return false;
 }
 
 // Where on a surface, in words to find it with a tape measure.
-QString place(const Room &room, int surface, const Point &at) {
-    if (surface < 2)
+QString place(const Path &path) {
+    const Point &at = path.points[1];
+    if (path.level)
+        return tr("%1 from the left wall and %2 from the front wall").arg(metres(at.x), metres(at.y));
+    if (path.surfaces.first() < 2)
         return tr("%1 from the front wall and %2 up").arg(metres(at.y), metres(at.z));
-    if (surface < 4 || (surface > 5 && room.things[surface - 6].upright))
+    if (path.surfaces.first() < 4)
         return tr("%1 from the left wall and %2 up").arg(metres(at.x), metres(at.z));
-    return tr("%1 from the left wall and %2 from the front wall").arg(metres(at.x), metres(at.y));
+    return tr("%1 from the left wall, %2 from the front wall and %3 up").arg(metres(at.x), metres(at.y), metres(at.z));
 }
 
 QVariantList coordinates(const Point &p) { return {p.x, p.y, p.z}; }
@@ -82,8 +135,8 @@ QJsonObject roomToJson(const Room &room) {
     const auto point = [](const Point &p) { return QJsonArray{p.x, p.y, p.z}; };
     QJsonArray things;
     for (const Thing &thing : room.things)
-        things.append(QJsonObject{{"name", thing.name}, {"upright", thing.upright}, {"corner", point(thing.corner)},
-                                  {"across", thing.across}, {"along", thing.along}});
+        things.append(QJsonObject{{"name", thing.name}, {"corner", point(thing.corner)}, {"size", point(thing.size)},
+                                  {"soft", thing.soft}});
     return {{"use", room.use}, {"width", room.width}, {"length", room.length}, {"height", room.height},
             {"left", point(room.speaker[0])}, {"right", point(room.speaker[1])}, {"seat", point(room.seat)},
             {"things", things}};
@@ -111,37 +164,53 @@ Room roomFromJson(const QJsonObject &object) {
         const QJsonObject one = value.toObject();
         Thing thing;
         thing.name = one.value("name").toString().simplified().left(40);
-        thing.upright = one.value("upright").toBool();
         if (thing.name.isEmpty())
-            thing.name = thing.upright ? tr("screen") : tr("desk");
-        thing.corner = point(one.value("corner"), {0.5, 0.5, 0.75});
-        thing.across = std::clamp(one.value("across").toDouble(1.0), 0.05, std::max(0.05, room.width - thing.corner.x));
-        thing.along = std::clamp(one.value("along").toDouble(0.6), 0.05,
-                                 std::max(0.05, thing.upright ? room.height - thing.corner.z : room.length - thing.corner.y));
+            thing.name = tr("something");
+        thing.soft = one.value("soft").toBool();
+        const QJsonArray corner = one.value("corner").toArray(), size = one.value("size").toArray();
+        thing.corner = {corner.at(0).toDouble(0.5), corner.at(1).toDouble(0.5), corner.at(2).toDouble()};
+        thing.size = {size.at(0).toDouble(0.5), size.at(1).toDouble(0.5), size.at(2).toDouble(0.5)};
+        if (size.isEmpty() && one.contains("across")) {
+            // As 0.8.0 wrote it: something level, or upright and facing the seat.
+            const double across = one.value("across").toDouble(), along = one.value("along").toDouble();
+            thing.size = one.value("upright").toBool() ? Point{across, 0.0, along} : Point{across, along, 0.0};
+        }
+        const Point walls{room.width, room.length, room.height};
+        bool flat = false;
+        for (int axis = 0; axis < 3; ++axis) {
+            double &wide = part(thing.size, axis), &from = part(thing.corner, axis);
+            // Flat in one direction at most.
+            const bool none = wide <= 0.0 && !flat;
+            flat = flat || none;
+            wide = none ? 0.0 : std::clamp(wide, 0.05, part(walls, axis));
+            from = std::clamp(from, 0.0, part(walls, axis) - wide);
+        }
         room.things.append(thing);
     }
     return room;
 }
 
 QVector<Path> soundPaths(const Room &room, bool right) {
-    const QVector<Surface> all = surfacesOf(room);
     const Point from = room.speaker[right], to = room.seat;
+    const QVector<Surface> all = surfacesOf(room, from);
     const double direct = std::max(distance(from, to), 0.05);
     QVector<Path> paths;
     const auto add = [&](const QVector<int> &over, const QVector<Point> &points) {
         Path path;
-        path.surfaces = over;
         path.points = points;
         double length = 0.0;
         for (int i = 1; i < points.size(); ++i) {
             length += distance(points[i - 1], points[i]);
-            path.blocked = path.blocked || blocked(all, points[i - 1], points[i], over[std::max(0, i - 2)],
-                                                   over[std::min(i - 1, int(over.size()) - 1)]);
+            path.blocked = path.blocked || blocked(all, points[i - 1], points[i]);
         }
-        for (const int i : over)
+        for (const int i : over) {
             path.off << all[i].name;
+            path.surfaces << all[i].owner;
+            path.soft = path.soft || all[i].soft;
+        }
+        path.level = all[over.first()].level();
         path.extra = length - direct;
-        path.db = 20.0 * std::log10(direct / length);
+        path.db = 20.0 * std::log10(direct / length) - (path.soft ? kSoftDb : 0.0);
         paths.append(path);
     };
     // The way over a mirror is the straight line from the speaker's reflection.
@@ -166,10 +235,10 @@ QVector<Path> soundPaths(const Room &room, bool right) {
 
 QStringList inTheWay(const Room &room, bool right) {
     QStringList names;
-    const QVector<Surface> all = surfacesOf(room);
+    const QVector<Surface> all = surfacesOf(room, room.speaker[right]);
     for (int i = 6; i < all.size(); ++i) {
         Point where;
-        if (all[i].crossed(room.speaker[right], room.seat, &where))
+        if (all[i].crossed(room.speaker[right], room.seat, &where) && !names.contains(all[i].name))
             names << all[i].name;
     }
     return names;
@@ -201,23 +270,26 @@ double modeAt(const Room &room, const Mode &mode, const Point &at) {
 namespace {
 
 // How to be rid of a single reflection, and where.
-QString remedy(const Room &room, const Path &path) {
-    const int surface = path.surfaces.first();
-    const QString where = place(room, surface, path.points[1]);
-    if (surface == 4)
-        return tr("It lands %1. A thick rug there quietens it.").arg(where);
-    if (surface > 5 && !room.things[surface - 6].upright)
-        return tr("It lands %1. Raising or tilting the speaker helps more than covering it.").arg(where);
-    if (surface > 5)
-        return tr("It lands %1. Turning it a little sends the echo elsewhere.").arg(where);
-    return tr("It lands %1. A foam panel or something soft there quietens it.").arg(where);
+QString remedy(const Path &path) {
+    const QString where = place(path);
+    if (path.soft)
+        return tr("It lands %1.").arg(where);
+    if (path.surfaces.first() > 5)
+        return path.level ? tr("It lands %1. Something soft on it, or moving it, quietens the echo.").arg(where)
+                          : tr("It lands %1. Turning or moving it a little sends the echo elsewhere.").arg(where);
+    return tr("It lands %1. Something soft there quietens it.").arg(where);
 }
 
 QString named(const Path &path) {
     return path.off.size() == 1 ? path.off.first() : tr("%1, then %2").arg(path.off.first(), path.off.last());
 }
 
-QVariantList explainEchoes(const Room &room, const QVector<Path> &paths, const QVariantList &echoes, QVector<int> *used) {
+// At this level, in dB, it is not a reflection of the direct sound.
+constexpr double kLoudestEcho = -1.0;
+// A second way whose score is this near the best may just as well be the one.
+constexpr double kRival = 0.6;
+
+QVariantList explainEchoes(const QVector<Path> &paths, const QVariantList &echoes, QVector<int> *used) {
     struct Match { int echo, path; double score; };
     QVector<Match> matches;
     for (int e = 0; e < echoes.size(); ++e) {
@@ -227,7 +299,9 @@ QVariantList explainEchoes(const Room &room, const QVector<Path> &paths, const Q
             // A tape measure and the middle of a speaker are only so exact.
             const double allowed = 0.12 + 0.03 * paths[p].extra;
             const double off = std::abs(paths[p].extra - heard) / allowed;
-            if (off > 1.0 || paths[p].blocked)
+            // A speaker turned away from the seat makes echoes seem louder, but
+            // only so much, and never louder than itself.
+            if (off > 1.0 || paths[p].blocked || db > kLoudestEcho || db > paths[p].db + 6.0)
                 continue;
             // Two bounces are weaker than one, and none is louder than its way allows.
             const double louder = std::max(0.0, db - paths[p].db - 2.0) / 6.0;
@@ -247,7 +321,7 @@ QVariantList explainEchoes(const Room &room, const QVector<Path> &paths, const Q
     }
     for (const Match &match : std::as_const(matches)) {
         if (chosen[match.echo] >= 0 && match.path != chosen[match.echo] && also[match.echo] < 0
-            && match.score < score[match.echo] + 0.35)
+            && match.score < score[match.echo] + kRival)
             also[match.echo] = match.path;
     }
     QVariantList list;
@@ -259,20 +333,24 @@ QVariantList explainEchoes(const Room &room, const QVector<Path> &paths, const Q
         if (chosen[e] < 0) {
             title = tr("%1: not found").arg(what);
             // Three bounces and more are too many to tell apart.
-            text = heard > 3.5 ? tr("It travelled %1 further. This late, sound has usually bounced three times or more.").arg(metres(heard))
-                               : tr("It travelled %1 further, and nothing entered here is that far. Furniture, a door or a "
-                                    "screen perhaps; add it under Measurements.").arg(metres(heard));
+            text = echo.value("db").toDouble() > kLoudestEcho
+                       ? tr("As loud as the speaker itself, which no single bounce is. Something may stand in the "
+                            "speaker's way, or the sweep was disturbed.")
+                   : heard > 3.5 ? tr("It travelled %1 further. This late, sound has usually bounced three times or more.").arg(metres(heard))
+                               : tr("It travelled %1 further, and nothing entered here fits that. If the room holds more than "
+                                    "is entered, add it under Measurements.").arg(metres(heard));
         } else {
             const Path &path = paths[chosen[e]];
             // So many ways have two bounces that one always comes close, and
-            // furniture nobody entered can be about as far as a wall.
-            const bool sure = path.off.size() == 1 && std::abs(path.extra - heard) < 0.07;
+            // a thing nobody entered can be about as far as a wall.
+            // And in a small room several walls are.
+            const bool sure = path.off.size() == 1 && std::abs(path.extra - heard) < 0.07 && also[e] < 0;
             title = (!sure ? tr("%1: perhaps %2") : tr("%1: %2")).arg(what, named(path));
             text = tr("Heard %1 further than the direct sound; this way is %2.").arg(metres(heard), metres(path.extra));
             if (also[e] >= 0)
                 text += " " + tr("It could also be: %1.").arg(named(paths[also[e]]));
             if (path.off.size() == 1)
-                text += " " + remedy(room, path);
+                text += " " + remedy(path);
         }
         list.append(QVariantMap{{"number", e + 1}, {"title", title}, {"text", text}, {"path", chosen[e]}});
     }
@@ -371,7 +449,19 @@ QVariantMap explainPlace(const Room &room, const QVariantMap &curves, bool timed
         QVector<int> used(paths.size(), -1);
         QVariantList echoes, causes, ways;
         if (room.use) {
-            echoes = explainEchoes(room, paths, curve.value("echoes").toList(), &used);
+            const double slipped = curve.value("slippedMs").toDouble();
+            // Nothing in it is where it seems to be.
+            echoes = explainEchoes(slipped != 0.0 ? QVector<Path>() : paths, curve.value("echoes").toList(), &used);
+            if (slipped != 0.0) {
+                for (QVariant &echo : echoes) {
+                    QVariantMap one = echo.toMap();
+                    one.insert("text", tr("Not matched, because this sweep slipped."));
+                    echo = one;
+                }
+                note(right ? tr("The right sweep slipped") : tr("The left sweep slipped"),
+                     tr("Its treble and midrange came %1 ms apart, which no room does, so its echoes cannot be named. "
+                        "Start over and measure again.").arg(std::abs(slipped), 0, 'f', 1));
+            }
             for (const QVariant &hint : curve.value("hints").toList()) {
                 QVariantMap one = cause(room, right, paths, hint.toMap());
                 if (one.isEmpty())
@@ -380,6 +470,7 @@ QVariantMap explainPlace(const Room &room, const QVariantMap &curves, bool timed
                 causes.append(one);
             }
         }
+        used.resize(paths.size(), -1);
         for (int p = 0; p < paths.size(); ++p) {
             QVariantList points;
             for (const Point &point : paths[p].points)

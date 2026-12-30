@@ -29,6 +29,8 @@ struct SweepResult {
     // Set on a sweep that is usable but odd: some notes arrived out of step. A
     // room's echoes do that, and so does lost sound; only a listener can tell.
     QString doubt;
+    // The doubt is one that no room explains; see slippedMs().
+    bool slipped = false;
     // Direct sound sits at peakIndex. Scaled so that 1.0 is a path that
     // returns exactly what was played.
     QVector<float> impulse;
@@ -47,6 +49,12 @@ struct SweepResult {
 
 // recording starts with `lead` samples of silence, recorded before the sweep.
 SweepResult analyseSweep(const QVector<float> &recording, int lead, const SweepSpec &spec);
+
+// How much later the midrange arrives than the treble, in ms, when that is more
+// than any speaker or room does; 0 otherwise. The recording's clock slipped
+// during the sweep, or a little of it was lost: levels are hardly touched, but
+// nothing about its timing or echoes can be believed.
+double slippedMs(const QVector<float> &impulse, int rate);
 
 // The part of an impulse response used for the room's curve, faded at its end.
 inline constexpr double kWindowSeconds = 0.4;

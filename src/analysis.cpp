@@ -100,7 +100,7 @@ QVariantList explainRoom(const Heard &heard, int rate) {
             if (rings > 0.0)
                 text += " " + tr("The note takes about %1 ms to die away.").arg(qRound(rings / 10.0) * 10);
             text += " " + (room[i].freq < 200.0 ? tr("The room holds on to it. EQ handles this well.")
-                                                : tr("Probably the desk or a nearby wall adding to the speaker."));
+                                                : tr("Probably a surface close by adding to the speaker."));
             marks.append({room[i].freq, room[i].db - level, over, "boom", tr("Boom at %1").arg(hertz(room[i].freq)), text});
         } else if (bottom && over < -4.0 && room[i].db < around - 3.0) {
             const double differs = disagreement(heard.positions, i);
@@ -162,7 +162,7 @@ QVariantList explainBands(const Heard &heard, const CorrectionSettings &settings
             why = band.gain < 0 ? tr("Evens out the speaker: too loud here") : tr("Evens out the speaker: too quiet here");
         else if (band.gain < 0)
             why = band.freq < 200.0 ? tr("Tames a room boom")
-                                    : tr("Clears build-up from the desk or walls");
+                                    : tr("Clears build-up from surfaces close by");
         else if (targetDb(heard.target, band.freq) > 1.0)
             why = tr("Adds the bass the target asks for");
         else
