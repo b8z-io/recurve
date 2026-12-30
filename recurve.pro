@@ -21,6 +21,7 @@ HEADERS += \
     $$PWD/src/rew.h \
     $$PWD/src/rewapi.h \
     $$PWD/src/rewsession.h \
+    $$PWD/src/room.h \
     $$PWD/src/sweep.h \
     $$PWD/src/theme.h \
     $$PWD/src/timing.h \
@@ -38,6 +39,7 @@ SOURCES += \
     $$PWD/src/rew.cpp \
     $$PWD/src/rewapi.cpp \
     $$PWD/src/rewsession.cpp \
+    $$PWD/src/room.cpp \
     $$PWD/src/sweep.cpp \
     $$PWD/src/theme.cpp \
     $$PWD/src/timing.cpp \

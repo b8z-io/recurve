@@ -35,16 +35,30 @@ Popup {
         "filters": qsTr("Every filter's own shape. Point at one in the list to pick it out."),
         "speaker": qsTr("The speaker without the room, from the sweep up close. Straighter is more neutral."),
         "timing": qsTr("How late each note arrives beyond what its loudness explains. Lower and flatter is tighter."),
+        "room": qsTr("Where the echoes and the bass come from, worked out from your room's sizes. Under Measurements, type them in or drag the speakers and the seat. Nothing here changes the correction."),
         "check": qsTr("The correction played and measured for real, against the first position.")
     })
-    // [badge, colour, title, text]
+    readonly property var place: measurer.place[side] || ({})
+    readonly property bool numbers: typing || !roomKnown
+    property bool typing: false // the Room view's numbers instead of what they explain
+    readonly property bool roomKnown: measurer.room.use === true
+    // What the room adds to a boom or a dip of the fit, by its letter.
+    function causeOf(letter) {
+        var causes = place.causes || []
+        for (var i = 0; i < causes.length; i++)
+            if (causes[i].letter === letter)
+                return "\n" + causes[i].text
+        return ""
+    }
+    // [badge, colour, title, text, and in the Room view the path or the note]
     readonly property var rows: {
         var list = []
         var i
         if (view === "fit") {
             var hints = shown.hints || []
             for (i = 0; i < hints.length; i++)
-                list.push([hints[i].number, graph.colourOf(hints[i].kind), hints[i].title, hints[i].text])
+                list.push([hints[i].number, graph.colourOf(hints[i].kind), hints[i].title,
+                           hints[i].text + causeOf(hints[i].number)])
         } else if (view === "filters") {
             var filters = shown.filters || []
             for (i = 0; i < filters.length; i++)
@@ -52,12 +66,36 @@ Popup {
         } else if (view === "timing") {
             if (measurer.result.timing)
                 list.push(["i", "#B8A78E", qsTr("Timing"), measurer.result.timing])
+            var named = roomKnown ? place.echoes || [] : []
             var echoes = shown.echoes || []
-            for (i = 0; i < echoes.length; i++)
-                list.push([i + 1, "#7FB0E0",
-                           qsTr("Echo after %1 ms, %2 dB").arg(echoes[i].ms.toFixed(1)).arg(echoes[i].db.toFixed(0)),
-                           qsTr("It travelled %1 m further than the direct sound. Look for a surface where speaker to surface to seat is that much longer.")
-                               .arg(echoes[i].metres.toFixed(2))])
+            for (i = 0; i < echoes.length; i++) {
+                if (named.length === echoes.length)
+                    list.push([i + 1, "#7FB0E0", named[i].title, named[i].text])
+                else
+                    list.push([i + 1, "#7FB0E0",
+                               qsTr("Echo after %1 ms, %2 dB").arg(echoes[i].ms.toFixed(1)).arg(echoes[i].db.toFixed(0)),
+                               qsTr("It travelled %1 m further than the direct sound. Enter your room's sizes under Room to see which surface it came off.")
+                                   .arg(echoes[i].metres.toFixed(2))])
+            }
+        } else if (view === "room" && roomKnown) {
+            var notes = measurer.place.notes || []
+            for (i = 0; i < notes.length; i++)
+                list.push(["i", "#B8A78E", notes[i].title, notes[i].text, -1, []])
+            var heard = place.echoes || []
+            for (i = 0; i < heard.length; i++)
+                list.push([heard[i].number, heard[i].path < 0 ? "#776D66" : plan.colours[i % plan.colours.length],
+                           heard[i].title, heard[i].text, heard[i].path, []])
+            var causes = place.causes || []
+            for (i = 0; i < causes.length; i++)
+                list.push([causes[i].letter, graph.colourOf(causes[i].mode.length ? "boom" : "dip"),
+                           causes[i].title, causes[i].text, causes[i].path, causes[i].mode])
+            if (measurer.positions === 0)
+                list.push(["i", "#B8A78E", qsTr("Not measured yet"),
+                           qsTr("Measure at your seat, and what the microphone hears is matched to these paths.")])
+            var held = measurer.place.modes || []
+            list.push(["♪", "#B8A78E", qsTr("Notes this room holds"),
+                       held.map(function(hz) { return Math.round(hz) }).join(", ") + " Hz. "
+                       + qsTr("Worked out from the walls alone; real walls give a little.")])
         }
         return list
     }
@@ -71,9 +109,10 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 14
+            spacing: popup.width < 1000 ? 6 : 14
             Choice {
-                options: [["fit", qsTr("Fit")], ["fft", qsTr("FFT")], ["decay", qsTr("Decay")], ["filters", qsTr("Filters")],
+                sides: popup.width < 1000 ? 8 : 12
+                options: [["fit", qsTr("Fit")], ["room", qsTr("Room")], ["fft", qsTr("FFT")], ["decay", qsTr("Decay")], ["filters", qsTr("Filters")],
                           ["speaker", qsTr("Speaker")], ["timing", qsTr("Timing")], ["check", qsTr("Check")]]
                 chosen: popup.view
                 onPicked: (key) => popup.view = key
@@ -82,14 +121,6 @@ Popup {
                 options: [["left", qsTr("Left")], ["right", qsTr("Right")]]
                 chosen: popup.side
                 onPicked: (key) => popup.side = key
-            }
-            CheckBox {
-                objectName: "fftBox"
-                visible: popup.view === "fit"
-                text: qsTr("Show FFT")
-                font.pixelSize: 12
-                checked: measurer.showFft
-                onToggled: measurer.showFft = checked
             }
             Item { Layout.fillWidth: true }
             Button {
@@ -105,12 +136,30 @@ Popup {
                 onClicked: popup.close()
             }
         }
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: popup.about[popup.view]
-            color: popup.faint
-            font.pixelSize: 12
+            spacing: 14
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: popup.about[popup.view]
+                color: popup.faint
+                font.pixelSize: 12
+            }
+            CheckBox {
+                objectName: "fftBox"
+                visible: popup.view === "fit"
+                text: qsTr("Show FFT")
+                font.pixelSize: 12
+                checked: measurer.showFft
+                onToggled: measurer.showFft = checked
+            }
+            Choice {
+                visible: popup.view === "room"
+                options: [["found", qsTr("Findings")], ["numbers", qsTr("Measurements")]]
+                chosen: popup.numbers ? "numbers" : "found"
+                onPicked: (key) => popup.typing = key === "numbers"
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -120,6 +169,7 @@ Popup {
             ExplainGraph {
                 id: graph
                 objectName: "explainGraph"
+                visible: popup.view !== "room"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 data_: popup.shown
@@ -127,9 +177,27 @@ Popup {
                 fine: measurer.showFft
                 chosen: popup.chosen
             }
+            RoomPlan {
+                id: plan
+                objectName: "roomPlan"
+                visible: popup.view === "room"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                movable: popup.numbers
+                rightSide: popup.side === "right"
+                path: (popup.rows[popup.chosen] || [])[4] === undefined ? -1 : popup.rows[popup.chosen][4]
+                mode: (popup.rows[popup.chosen] || [])[5] || []
+            }
+            RoomNumbers {
+                objectName: "roomNumbers"
+                visible: popup.view === "room" && popup.numbers
+                Layout.preferredWidth: 330
+                Layout.fillHeight: true
+                onUsed: popup.typing = false
+            }
             ListView {
                 id: list
-                visible: popup.rows.length > 0
+                visible: popup.rows.length > 0 && !(popup.view === "room" && popup.numbers)
                 Layout.preferredWidth: Math.min(330, popup.width * 0.34)
                 Layout.fillHeight: true
                 clip: true

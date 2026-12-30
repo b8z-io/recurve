@@ -125,6 +125,39 @@ With **Show FFT**, the raw spectrum lies behind.
 - **The speaker is loud at…**: seen up close too, so it is the speaker.
 - **Bass ends near…**: nothing below is boosted, to spare the woofer.
 
+### Room
+
+![Room](../assets/measuring/room.png)
+
+Take a tape measure and type in the room, both speakers and the seat under
+**Measurements**, or drag them. Add the desk and the screens too: they are close,
+so their echoes are strong. Then press **This is my room**.
+
+- **Speakers**: to the tweeter. With two pairs playing at once, the pair nearest
+  your ears.
+- **Seat**: where the microphone stood for the first position.
+- **A few centimetres matter.** Recurve compares your numbers with the timing it
+  measured between the speakers, and says so when they disagree.
+
+What you get:
+
+- **Echoes with names.** Each one Recurve heard, the surface it most likely came
+  off, and the spot on it. *Perhaps* means that the distance fits less well or
+  that it bounced twice, which many ways do.
+- **Booms.** Which walls hold the note. Point at one to see where in the room it
+  is loud and where it is quiet.
+- **Dips.** Which surface returns the sound out of step.
+
+The same reasons appear under Fit and Timing.
+
+**Before you buy a panel,** hang a thick blanket or lean a cushion at the spot and measure
+once more. That takes **Start over**, so use the correction first: it stays as a
+preset. If the echo is weaker, that was the place. A name comes from distance alone, and furniture you did not enter can be just as far
+away.
+
+The room is taken to be a box. Sloping ceilings, alcoves and open doors are not in
+it. It only explains; the correction still comes from the microphone.
+
 ### FFT
 
 ![The raw FFT](../assets/measuring/fft.png)
@@ -167,10 +200,9 @@ Straighter is more neutral. Below 300 Hz such a short moment says nothing.
 How many milliseconds late each note is. Lower and flatter is tighter. Green
 marks where all positions agree; only that can be corrected.
 
-The list has the strongest echoes and how much further each one travelled. To find
-the surface, measure from speaker to surface to seat, and take away the straight
-line from speaker to seat. A rug, a curtain or a foam panel there does what no
-filter can.
+The list has the strongest echoes and how much further each one travelled. Enter
+your room under [Room](#room) and it says which surface each one came off, and
+where to put something soft. That does what no filter can.
 
 ### Check
 

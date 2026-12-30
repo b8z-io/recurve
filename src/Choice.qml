@@ -8,6 +8,7 @@ Row {
 
     property var options: [] // [key, label] pairs
     property string chosen
+    property real sides: 12
     signal picked(string key)
 
     spacing: 2
@@ -21,8 +22,8 @@ Row {
             readonly property bool on: choice.chosen === modelData[0]
 
             objectName: "choice-" + modelData[0]
-            leftPadding: 12
-            rightPadding: 12
+            leftPadding: choice.sides
+            rightPadding: choice.sides
             topPadding: 6
             bottomPadding: 6
             text: modelData[1]

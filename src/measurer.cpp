@@ -126,9 +126,17 @@ Measurer::Measurer(QObject *parent, QString file)
         m_progress = progress;
         emit progressChanged();
     });
+    m_saveSoon.setSingleShot(true);
+    m_saveSoon.setInterval(400);
+    connect(&m_saveSoon, &QTimer::timeout, this, [this] { save(); });
     load();
     workOutTiming();
     workOut();
+}
+
+Measurer::~Measurer() {
+    if (m_saveSoon.isActive())
+        save();
 }
 
 void Measurer::setOutput(const QString &name) {
@@ -717,6 +725,7 @@ void Measurer::workOut() {
     m_right = {};
     m_result = {};
     if (m_positions.isEmpty()) {
+        workOutPlace();
         emit resultChanged();
         return;
     }
@@ -836,7 +845,19 @@ void Measurer::workOut() {
                 {"before", std::sqrt(before / std::max(count, 1))},
                 {"after", std::sqrt(after / std::max(count, 1))},
                 {"curves", curves}};
+    workOutPlace();
     emit resultChanged();
+}
+
+void Measurer::workOutPlace() {
+    m_place = explainPlace(m_room, m_result.value("curves").toMap(), m_gap.ok, m_gap.rightLaterMs);
+    emit roomChanged();
+}
+
+void Measurer::setRoom(const QString &json) {
+    m_room = roomFromJson(QJsonDocument::fromJson(json.toUtf8()).object());
+    workOutPlace();
+    m_saveSoon.start();
 }
 
 void Measurer::apply() {
@@ -895,6 +916,7 @@ void Measurer::load() {
         remember(file.key(), file->toObject().value("path").toString(), file->toObject().value("text").toString());
     m_measuredWith = object.value("measuredWith").toString();
     m_showFft = object.value("showFft").toBool(false);
+    m_room = roomFromJson(object.value("room").toObject());
     for (const QJsonValue &value : object.value("positions").toArray()) {
         const Position position{fromJson(value.toObject().value("left").toObject()),
                                 fromJson(value.toObject().value("right").toObject()), {}, {}};
@@ -978,6 +1000,7 @@ QJsonObject Measurer::toJson() const {
                              {"calibrations", calibrations},
                              {"measuredWith", m_measuredWith},
                              {"showFft", m_showFft},
+                             {"room", roomToJson(m_room)},
                              {"positions", positions}};
 }
 

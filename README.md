@@ -24,6 +24,8 @@ glitches while you drag a value.
 - **Corrects time as well as tone**: left with right, and lows with highs.
 - **Explains itself**: what the room does, what every filter is for, the raw
   FFT, how long each note rings, the strongest echoes, and a measured check.
+- **Knows your room**: type in its sizes and it says which wall, desk or ceiling
+  each echo came off, and which walls hold the bass.
 - **16 parametric bands**, each a peak, low shelf or high shelf.
 - **Left and right apart**: each speaker can have its own 16 bands, or both
   share one set.

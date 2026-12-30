@@ -375,10 +375,14 @@ Popup {
             }
             Button {
                 objectName: "explainButton"
-                visible: popup.measured
-                enabled: measurer.result.ok === true
-                text: qsTr("Explain…")
-                onClicked: explain.open()
+                enabled: !popup.measured || measurer.result.ok === true
+                text: popup.measured ? qsTr("Explain…") : qsTr("Room…")
+                onClicked: {
+                    // Before anything is measured there is only the room to look at.
+                    if (!popup.measured)
+                        explain.view = "room"
+                    explain.open()
+                }
             }
             Button {
                 text: qsTr("Close")

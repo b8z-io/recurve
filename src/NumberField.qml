@@ -37,7 +37,8 @@ TextField {
             value = parsed
             edited(parsed)
         }
-        text = Number(parsed).toFixed(decimals)
+        // Whoever listens may have held it back.
+        text = Number(value).toFixed(decimals)
     }
 
     onEditingFinished: commit()

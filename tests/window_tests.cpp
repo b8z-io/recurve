@@ -186,7 +186,50 @@ void WindowTests::explainsWhatItHeard() {
             QTRY_VERIFY(!explain->property("rows").toList().isEmpty());
         shot(view);
     }
+    // The room, first as it comes and then with its own sizes.
+    explain->setProperty("view", "room");
+    shot("room-numbers");
+    QObject *numbers = explain->findChild<QObject *>("roomNumbers");
+    QVERIFY(numbers && numbers->property("visible").toBool());
+    // As PretendRoom has it: echoes 0.86, 1.82 and 2.88 m longer.
+    measurer.setRoom(R"({"width": 3.4, "length": 4.3, "height": 2.4, "left": [0.75, 0.5, 1.0], "right": [2.6, 0.55, 1.0],
+                         "seat": [1.7, 2.6, 1.15], "things": [{"name": "desk", "upright": false, "corner": [0.5, 0.9, 0.74],
+                         "across": 2.2, "along": 0.8}, {"name": "screen", "upright": true, "corner": [1.3, 1.0, 0.85], "across": 0.8, "along": 0.36}]})");
+    shot("room-numbers-own");
+    QMetaObject::invokeMethod(numbers->findChild<QObject *>("useRoom"), "clicked");
+    QVERIFY(!numbers->property("visible").toBool());
+    QVERIFY(measurer.room().value("use").toBool());
+    QTRY_VERIFY(explain->property("rows").toList().size() > 5);
+    shot("room");
+    for (int i = 0; i < 12; ++i) {
+        explain->setProperty("chosen", i);
+        shot(QString("room-%1").arg(i));
+    }
+    // Only next to the numbers can the seat be dragged, and all is worked out anew.
+    explain->setProperty("typing", true);
+    auto *plan = explain->findChild<QQuickItem *>("roomPlan");
+    QVERIFY(plan);
+    const double scale = plan->property("scale_").toDouble();
+    const QPointF seat(plan->property("planX").toDouble() + 1.7 * scale, plan->property("planY").toDouble() + 2.6 * scale);
+    const auto spot = [&](QPointF p) { return plan->mapToScene(p).toPoint(); };
+    QTest::mousePress(window, Qt::LeftButton, {}, spot(seat));
+    QTest::mouseMove(window, spot(seat + QPointF(0, 0.5 * scale)));
+    QTest::mouseRelease(window, Qt::LeftButton, {}, spot(seat + QPointF(0, 0.5 * scale)));
+    QVERIFY(std::abs(measurer.room().value("seat").toList().at(1).toDouble() - 3.1) < 0.03);
+    QTRY_VERIFY(numbers->property("visible").toBool());
+    window->resize(860, 600);
+    shot("room-small-numbers");
+    explain->setProperty("typing", false);
+    shot("room-small");
+    auto *inside = qobject_cast<QQuickItem *>(explain->property("contentItem").value<QObject *>());
+    QVERIFY(inside);
+    for (QQuickItem *row : inside->childItems().first()->childItems())
+        QVERIFY2(row->width() <= inside->width() + 1, qPrintable(QString("%1 of %2").arg(row->width()).arg(inside->width())));
+    window->resize(1200, 840);
+    explain->setProperty("view", "timing");
+    shot("timing-named");
     explain->setProperty("view", "fit");
+    shot("fit-named");
     measurer.setShowFft(true);
     shot("fit-fft");
     connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);

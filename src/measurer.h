@@ -4,6 +4,7 @@
 
 #include "correction.h"
 #include "recorder.h"
+#include "room.h"
 #include "sweep.h"
 #include "timing.h"
 
@@ -54,10 +55,14 @@ class Measurer : public QObject {
     // Correct each speaker by itself, or both alike.
     Q_PROPERTY(bool separate READ separate WRITE setSeparate NOTIFY targetChanged)
     Q_PROPERTY(QVariantMap result READ result NOTIFY resultChanged)
+    // The room's sizes, as roomToJson() has them, and what they explain.
+    Q_PROPERTY(QVariantMap room READ room NOTIFY roomChanged)
+    Q_PROPERTY(QVariantMap place READ place NOTIFY roomChanged)
 
 public:
     // Tests pass their own file; empty means the user's.
     explicit Measurer(QObject *parent = nullptr, QString file = {});
+    ~Measurer() override;
 
     static constexpr double kQuietestDb = -45.0;
     static constexpr double kLoudestDb = -12.0;
@@ -111,6 +116,10 @@ public:
     // speaker up close, fft (see FineSpectrum), noise, decay, echoes, and late and lateAfter in ms with steady from 0
     // to 1. Beside curves: timing, what it does in words and numbers.
     QVariantMap result() const { return m_result; }
+    QVariantMap room() const { return roomToJson(m_room).toVariantMap(); }
+    QVariantMap place() const { return m_place; }
+    // The whole room as JSON text; whatever does not fit is pushed inside.
+    Q_INVOKABLE void setRoom(const QString &json);
     const Correction &correction() const { return m_correction; }
     const Correction &rightCorrection() const { return m_right; }
     const Timing &correctionTiming() const { return m_timing; }
@@ -159,6 +168,7 @@ signals:
     void progressChanged();
     void targetChanged();
     void resultChanged();
+    void roomChanged();
     void ready(const QString &name, const QVector<Band> &bands, const QVector<Band> &right,
                double preamp, const Timing &timing);
 
@@ -178,6 +188,7 @@ private:
     void onFinished(const QVector<float> &recording, int lead);
     void workOut();
     void workOutTiming();
+    void workOutPlace();
     QVariantMap explain(bool right, const Correction &correction, const CorrectionSettings &settings) const;
     Response calibrated(Response response) const;
     const MicCalibration calibration() const;
@@ -207,7 +218,7 @@ private:
     SweepResult m_left, m_rightSweep;
     SweepResult m_askedLeft, m_askedRight; // while there is a question
     bool m_keepsDoubts = false;
-    QTimer m_wait, m_workOut;
+    QTimer m_wait, m_workOut, m_saveSoon;
     int m_startDelay = 3000;
     QString m_state = QStringLiteral("idle");
     QString m_error, m_question, m_advice;
@@ -238,4 +249,6 @@ private:
     Response m_checked[2];
     Lateness m_checkedLate[2];
     QVariantMap m_result;
+    Room m_room; // stays when starting over: walls do not move
+    QVariantMap m_place;
 };
