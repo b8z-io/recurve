@@ -1,6 +1,7 @@
 // Loads the real window. A QML mistake compiles fine and only shows when the
 // app opens, so open it. Cut off from PipeWire and the user's own settings:
 // a Backend that could reach the sink would retune it.
+#include <QFontDatabase>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -223,8 +224,12 @@ void WindowTests::explainsWhatItHeard() {
     shot("room-small");
     auto *inside = qobject_cast<QQuickItem *>(explain->property("contentItem").value<QObject *>());
     QVERIFY(inside);
-    for (QQuickItem *row : inside->childItems().first()->childItems())
-        QTRY_VERIFY(row->width() <= inside->width() + 1); // laid out with the next frame
+    // Without fonts, as on a bare Windows runner, every letter is a wide box.
+    if (!QFontDatabase::families().isEmpty()) {
+        for (QQuickItem *row : inside->childItems().first()->childItems())
+            QTRY_VERIFY2(row->width() <= inside->width() + 1, // laid out with the next frame
+                         qPrintable(QString("%1 of %2").arg(row->width()).arg(inside->width())));
+    }
     window->resize(1200, 840);
     explain->setProperty("view", "timing");
     shot("timing-named");
