@@ -218,6 +218,7 @@ list to pick it out.
 
 From the sweep up close, using only the first 6 ms, before the room answers.
 Straighter is more neutral. Below 300 Hz such a short moment says nothing.
+It is shown whatever **Range** is set to, but only corrected on **Full**.
 
 ### Timing
 

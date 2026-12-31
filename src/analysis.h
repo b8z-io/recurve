@@ -11,6 +11,7 @@ struct Heard {
     QVector<Response> positions; // calibrated
     Response average;
     Response speaker;            // from close up; may be empty
+    bool speakerCorrected = false; // or only shown, with the range on Bass
     QVector<float> impulse;      // at the seat; may be empty
     Correction correction;
     Target target;

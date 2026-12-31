@@ -29,7 +29,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("recurve");
-    app.setApplicationVersion("0.12.0");
+    app.setApplicationVersion("0.12.1");
 
     // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.

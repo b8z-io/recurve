@@ -381,6 +381,12 @@ void MeasurerTests::correctsTheSpeakerItself() {
     QVERIFY2(said.contains("Boom at 6") && said.contains("speaker is loud"), qPrintable(said));
     measurer.setFullRange(false);
     QTRY_VERIFY(std::abs(at3k()) < 1.0);
+    // Left as they are, the speakers can still be looked at.
+    for (const char *side : {"left", "right"}) {
+        const QVariantMap curve = measurer.result().value("curves").toMap().value(side).toMap();
+        QCOMPARE(curve.value("speaker").toList().size(), curve.value("measured").toList().size());
+        QVERIFY(!curve.value("speakerCorrected").toBool());
+    }
 }
 
 void MeasurerTests::strengthScalesIt() {

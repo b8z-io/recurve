@@ -165,7 +165,8 @@ Popup {
                 color: popup.faint
                 font.pixelSize: 11
                 text: measurer.leftClose && measurer.rightClose
-                      ? qsTr("Used to correct the drivers and cabinets.")
+                      ? (measurer.fullRange ? qsTr("Used to correct the drivers and cabinets.")
+                                            : qsTr("Known, but only used with Range on Full."))
                       : qsTr("Mic 50 cm in front, level with the tweeter.")
             }
         }

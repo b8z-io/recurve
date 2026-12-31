@@ -130,7 +130,8 @@ QVariantList explainRoom(const Heard &heard, int rate) {
                           tr("%1 up close, so this is the driver or the cabinet and not the room.")
                                   .arg(decibels(heard.speaker[hump].db - middle))
                               + (heard.speaker[hump].freq > 1500.0 && heard.speaker[hump].freq < 6500.0
-                                     ? " " + tr("This is where harshness lives.") : QString())});
+                                     ? " " + tr("This is where harshness lives.") : QString())
+                              + (heard.speakerCorrected ? QString() : " " + tr("Set Range to Full to correct it."))});
     } else {
         const double forward = mean(room, 2000.0, 5000.0) - mean(room, 500.0, 1500.0);
         if (forward > 1.0)
@@ -154,7 +155,7 @@ QVariantList explainBands(const Heard &heard, const CorrectionSettings &settings
     int number = 0;
     const int own = int(heard.correction.bands.size()) - (settings.softenDb > 0.0) - (settings.trebleDb > 0.0);
     for (const Band &band : heard.correction.bands) {
-        const bool speaker = !heard.speaker.isEmpty() && band.freq > 400.0;
+        const bool speaker = heard.speakerCorrected && band.freq > 400.0;
         QString why;
         if (number >= own)
             why = band.type == BandType::HighShelf ? tr("Your Treble setting") : tr("Your Soften setting");

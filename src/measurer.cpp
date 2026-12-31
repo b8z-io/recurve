@@ -468,7 +468,8 @@ void Measurer::addClose(int side, const SweepResult &sweep) {
     m_close[side] = speakerResponse(impulse, firstArrival(impulse, kRate), kRate);
     m_advice = side == 0 ? tr("Left speaker done. Now the right one, from the same distance.") : tr("Right speaker done.");
     if (leftClose() && rightClose())
-        m_advice = tr("Both speakers known. The whole range is corrected now.");
+        m_advice = m_fullRange ? tr("Both speakers known. The whole range is corrected now.")
+                               : tr("Both speakers known. Set Range to Full to correct them too.");
     workOut();
     save();
 }
@@ -635,7 +636,10 @@ QVariantMap Measurer::explain(bool right, const Correction &correction, const Co
     for (const Position &position : m_positions)
         heard.positions << calibrated(right ? position.right : position.left);
     heard.average = averageResponses(heard.positions);
-    heard.speaker = settings.speaker;
+    // Shown even when it is not corrected, and each side its own.
+    if (!m_close[right].isEmpty())
+        heard.speaker = calibrated(m_close[right]);
+    heard.speakerCorrected = !settings.speaker.isEmpty();
     heard.impulse = right ? m_positions.first().rightImpulse : m_positions.first().leftImpulse;
     heard.correction = correction;
     heard.target = settings.target;
@@ -666,6 +670,7 @@ QVariantMap Measurer::explain(bool right, const Correction &correction, const Co
         }
         map.insert("speaker", now);
         map.insert("speakerAfter", then);
+        map.insert("speakerCorrected", heard.speakerCorrected);
     }
     QVariantList reflections;
     if (!heard.impulse.isEmpty()) {

@@ -208,6 +208,13 @@ void WindowTests::explainsWhatItHeard() {
             QTRY_VERIFY(!explain->property("rows").toList().isEmpty());
         shot(view);
     }
+    // The speakers can be looked at with the range on Bass too.
+    measurer.setFullRange(false);
+    QTRY_VERIFY(!measurer.result().value("full").toBool());
+    explain->setProperty("view", "speaker");
+    shot("speaker-bass");
+    measurer.setFullRange(true);
+    QTRY_VERIFY(measurer.result().value("full").toBool());
     // The room, first as it comes and then with its own sizes.
     explain->setProperty("view", "room");
     shot("room-numbers");

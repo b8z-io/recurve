@@ -225,7 +225,7 @@ Item {
                       root.colours[k % root.colours.length], root.chosen === k)
         } else if (root.view === "speaker") {
             if (!d.speaker) {
-                say(qsTr("Measure both speakers up close to see them without the room."))
+                say(qsTr("Measure this speaker up close to see it without the room."))
                 return
             }
             ctx.fillStyle = "#1D1917"
@@ -236,6 +236,10 @@ Item {
             legend("" + theme.accent, qsTr("Corrected (predicted)"))
             ctx.fillStyle = "#776D66"
             ctx.fillText(qsTr("Below 300 Hz the room takes over"), left + 10, h - bottom - 14)
+            if (!d.speakerCorrected)
+                ctx.fillText(measurer.leftClose && measurer.rightClose
+                             ? qsTr("Not corrected here while Range is on Bass")
+                             : qsTr("Not corrected until both speakers are measured up close"), xFor(300) + 10, h - bottom - 14)
         } else if (root.view === "timing") {
             if (!d.late || d.late.length === 0) {
                 say(qsTr("These positions are from an older version. Measure again to see their timing."))
