@@ -60,7 +60,10 @@ class Backend : public QObject {
     Q_PROPERTY(bool timed READ timed WRITE setTimed NOTIFY presetChanged)
     Q_PROPERTY(QString timingText READ timingText NOTIFY presetChanged)
     Q_PROPERTY(QString presetName READ presetName NOTIFY presetChanged)
-    Q_PROPERTY(QStringList presetNames READ presetNames NOTIFY presetListChanged)
+    // Each has file, name, saved and current; the newest first.
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetListChanged)
+    // The one deleted last, which can still be put back; empty for none.
+    Q_PROPERTY(QString deletedPreset READ deletedPreset NOTIFY presetListChanged)
     Q_PROPERTY(QString engineState READ engineState NOTIFY engineStateChanged)
     // What to tell about it: badge, and unless it is live title, text and the
     // labels of one or two buttons, action and other.
@@ -120,7 +123,8 @@ public:
     QString timingText() const;
 
     QString presetName() const { return m_presetName; }
-    QStringList presetNames() const { return m_store.names(); }
+    QVariantList presets() const;
+    QString deletedPreset() const { return m_deleted.isEmpty() ? QString() : m_deleted.last().name; }
 
     QString engineState() const { return m_engineState; }
     QVariantMap engineHelp() const;
@@ -150,6 +154,10 @@ public:
     Q_INVOKABLE bool loadPreset(const QString &name);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE bool deletePreset(const QString &name);
+    Q_INVOKABLE bool undoDeletePreset();
+    Q_INVOKABLE bool renamePreset(const QString &name, const QString &to);
+    // The file a name is kept in: two names with the same one are the same preset.
+    Q_INVOKABLE QString presetFile(const QString &name) const { return PresetStore::slug(name); }
     Q_INVOKABLE void resetFlat();
 
     // The two buttons of engineHelp.
@@ -212,6 +220,7 @@ private:
     Timing m_timing;
     bool m_timed = true;
     QString m_presetName;
+    QVector<PresetStore::Kept> m_deleted; // the last one at the end
     QString m_engineState = QStringLiteral("offline");
     QString m_message;
     bool m_isDefaultSink = false;

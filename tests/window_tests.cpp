@@ -61,6 +61,7 @@ private slots:
     void reportsThePeak();
     void explainsWhatItHeard();
     void bypassesAtTheSameLoudness();
+    void presetsAreRenamedAndDeleted(); // last, as the others need the preset it deletes
 };
 
 void WindowTests::opensWithItsPanels() {
@@ -139,7 +140,7 @@ void WindowTests::opensWithItsPanels() {
     QVERIFY(!measurer.busy());
     connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
     QMetaObject::invokeMethod(use, "clicked");
-    QCOMPARE(backend.presetName(), QString("Room Harman L/R"));
+    QVERIFY(backend.presetName().startsWith("Room Harman L/R "));
     QCOMPARE(backend.side(), QString("left"));
     QTRY_VERIFY(!measure->property("visible").toBool());
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
@@ -400,12 +401,105 @@ void WindowTests::keepsACorrectionAsANewPreset() {
     backend.setBypass(true);
     const QVector<Band> bands{{true, BandType::Peaking, 180, -9, 5}};
     backend.adoptCorrection("Room Flat", bands, {}, -1.0);
-    QCOMPARE(backend.presetName(), QString("Room Flat"));
+    const QString first = backend.presetName();
+    QVERIFY(first.startsWith("Room Flat "));
     QVERIFY(!backend.bypass());
     backend.adoptCorrection("Room Flat", {{true, BandType::Peaking, 90, -4, 5}}, {}, 0.0);
-    QCOMPARE(backend.presetName(), QString("Room Flat 2"));
-    QVERIFY(backend.loadPreset("Room Flat"));
+    QVERIFY(backend.presetName().startsWith("Room Flat ") && backend.presetName() != first);
+    QVERIFY(backend.loadPreset(first));
     QCOMPARE(backend.bandMarks().first().toMap().value("freq").toDouble(), 180.0);
+}
+
+void WindowTests::presetsAreRenamedAndDeleted() {
+    Translator translator;
+    Theme theme;
+    Backend backend;
+    FilePicker picker, calibrationPicker, roomPicker;
+    RewSession rew(nullptr, 1);
+    Measurer measurer;
+    const auto files = [&] {
+        QStringList names;
+        for (const QVariant &preset : backend.presets())
+            names << preset.toMap().value("file").toString();
+        return names;
+    };
+    for (const QString &file : files())
+        QVERIFY(backend.deletePreset(file));
+    backend.resetFlat();
+    backend.setTreble(2.0);
+    QVERIFY(backend.savePreset("Old one"));
+    backend.setTreble(5.0);
+    QVERIFY(backend.savePreset("Room Flat 5"));
+
+    QQmlApplicationEngine engine;
+    QStringList warnings;
+    connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+        for (const QQmlError &error : errors)
+            warnings.append(error.toString());
+    });
+    const auto give = [&](const char *name, QObject *object) { engine.rootContext()->setContextProperty(name, object); };
+    give("translator", &translator);
+    give("theme", &theme);
+    give("backend", &backend);
+    give("picker", &picker);
+    give("rew", &rew);
+    give("measurer", &measurer);
+    give("calibrationPicker", &calibrationPicker);
+    give("roomPicker", &roomPicker);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QObject *popup = nullptr;
+    for (QObject *object : window->findChildren<QObject *>()) {
+        if (QByteArray(object->metaObject()->className()).startsWith("PresetsPopup"))
+            popup = object;
+    }
+    QVERIFY(popup);
+    QMetaObject::invokeMethod(popup, "open");
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *inside = popup->property("contentItem").value<QQuickItem *>();
+    const auto click = [&](const char *name) {
+        QQuickItem *button = findShown(inside, name);
+        return button && QMetaObject::invokeMethod(button, "clicked");
+    };
+    const QString shots = qEnvironmentVariable("RECURVE_SHOTS");
+    const auto shot = [&](const QString &name) {
+        if (shots.isEmpty())
+            return;
+        QTest::qWait(500);
+        window->grabWindow().save(shots + "/" + name + ".png");
+    };
+    shot("presets");
+
+    // The one in use takes its new name with it, and plays on as it was.
+    QTRY_VERIFY(findShown(inside, "renameButton-room-flat-5"));
+    QVERIFY(click("renameButton-room-flat-5"));
+    QTRY_VERIFY(findShown(inside, "rename-room-flat-5"));
+    QCOMPARE(findShown(inside, "rename-room-flat-5")->property("text").toString(), QString("Room Flat 5"));
+    shot("presets-rename");
+    findShown(inside, "rename-room-flat-5")->setProperty("text", "Evening, bright");
+    QVERIFY(click("renameButton-room-flat-5"));
+    QCOMPARE(backend.presetName(), QString("Evening, bright"));
+    QVERIFY(files().contains("evening-bright") && !files().contains("room-flat-5"));
+    QCOMPARE(backend.treble(), 5.0);
+    // Never over another, nor to nothing; capitals alone are fine.
+    QVERIFY(!backend.renamePreset("evening-bright", "Old One"));
+    QVERIFY(!backend.renamePreset("evening-bright", "  "));
+    QCOMPARE(files().size(), 2);
+    QVERIFY(backend.renamePreset("old-one", "OLD one"));
+    QCOMPARE(files().size(), 2);
+
+    QTRY_VERIFY(findShown(inside, "deleteButton-old-one"));
+    QVERIFY(click("deleteButton-old-one"));
+    QCOMPARE(files(), QStringList{"evening-bright"});
+    shot("presets-deleted");
+    QTRY_VERIFY(findShown(inside, "undoDeleteButton"));
+    QVERIFY(click("undoDeleteButton"));
+    QCOMPARE(files().size(), 2);
+    QVERIFY(backend.loadPreset("OLD one"));
+    QCOMPARE(backend.presetName(), QString("OLD one"));
+    QCOMPARE(backend.treble(), 2.0);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
 }
 
 void WindowTests::toneSlidersAreBands() {

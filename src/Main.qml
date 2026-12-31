@@ -30,7 +30,7 @@ ApplicationWindow {
     Shortcut { sequence: "I"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: picker.open(qsTr("Import REW filters")) }
     Shortcut { sequence: "W"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: rewPopup.open() }
     Shortcut { sequence: "M"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: measurePopup.open() }
-    Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: savePopup.open() }
+    Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: presetsPopup.open() }
     Shortcut { sequence: "R"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
     Shortcut { sequence: "E"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
     Shortcut { sequence: "D"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.makeDefault() }
@@ -41,7 +41,7 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         onActivated: {
             win.helpVisible = false
-            savePopup.close()
+            presetsPopup.close()
             rewPopup.close()
         }
     }
@@ -369,15 +369,19 @@ ApplicationWindow {
                 ComboBox {
                     id: presetBox
                     Layout.preferredWidth: 190
-                    model: backend.presetNames
+                    model: backend.presets
+                    textRole: "name"
+                    valueRole: "file"
                     displayText: backend.presetName !== "" ? backend.presetName : qsTr("Unsaved")
-                    currentIndex: Math.max(0, backend.presetNames.indexOf(backend.presetName))
-                    onActivated: backend.loadPreset(currentText)
+                    currentIndex: backend.presets.findIndex(p => p.name === backend.presetName)
+                    onActivated: backend.loadPreset(currentValue)
                 }
 
                 Button {
-                    text: qsTr("Save…")
-                    onClicked: savePopup.open()
+                    text: qsTr("Presets…")
+                    onClicked: presetsPopup.open()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Save, rename and delete presets")
                 }
                 Button {
                     text: qsTr("Measure…")
@@ -457,65 +461,7 @@ ApplicationWindow {
         }
     }
 
-    Popup {
-        id: savePopup
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 400
-        modal: true
-        focus: true
-        padding: 22
-        closePolicy: Popup.CloseOnEscape
-
-        ColumnLayout {
-            width: parent.width
-            spacing: 14
-
-            Label {
-                text: qsTr("Save preset")
-                color: win.ink
-                font.pixelSize: 17
-            }
-
-            TextField {
-                id: nameField
-                Layout.fillWidth: true
-                text: backend.presetName
-                placeholderText: qsTr("Name, e.g. Living room 13 Sep")
-                onAccepted: {
-                    backend.savePreset(text)
-                    savePopup.close()
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Button {
-                    visible: backend.presetName !== ""
-                    text: qsTr("Delete")
-                    onClicked: {
-                        backend.deletePreset(backend.presetName)
-                        savePopup.close()
-                    }
-                }
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: qsTr("Cancel")
-                    onClicked: savePopup.close()
-                }
-                Button {
-                    text: qsTr("Save")
-                    highlighted: true
-                    onClicked: {
-                        backend.savePreset(nameField.text)
-                        savePopup.close()
-                    }
-                }
-            }
-        }
-    }
+    PresetsPopup { id: presetsPopup }
 
     RewPopup { id: rewPopup }
 
@@ -624,7 +570,7 @@ ApplicationWindow {
                         [qsTr("M"), qsTr("Measure the room")],
                         [qsTr("I"), qsTr("Import REW filters")],
                         [qsTr("W"), qsTr("Take filters from a running REW")],
-                        [qsTr("Ctrl+S"), qsTr("Save the current bands as a preset")],
+                        [qsTr("Ctrl+S"), qsTr("Presets: save, rename and delete")],
                         [qsTr("R"), qsTr("Reset flat")],
                         [qsTr("E"), qsTr("Set up the audio engine")],
                         [qsTr("D"), qsTr("Make Recurve the default output")],

@@ -50,6 +50,72 @@ QStringList PresetStore::names() const {
     return result;
 }
 
+QVector<PresetStore::Entry> PresetStore::list() const {
+    QVector<Entry> entries;
+    for (const auto &info : QDir(m_directory).entryInfoList({"*.json"}, QDir::Files, QDir::Time)) {
+        const QString file = info.completeBaseName();
+        Kept kept;
+        entries.append({file, keep(file, &kept) ? kept.name : file, info.lastModified()});
+    }
+    return entries;
+}
+
+bool PresetStore::keep(const QString &name, Kept *kept, QString *error) const {
+    QFile file(m_directory + "/" + slug(name) + ".json");
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error)
+            *error = QStringLiteral("No preset named %1").arg(name);
+        return false;
+    }
+    kept->file = slug(name);
+    kept->bytes = file.readAll();
+    kept->name = QJsonDocument::fromJson(kept->bytes).object().value("name").toString(kept->file);
+    kept->saved = QFileInfo(file).lastModified();
+    return true;
+}
+
+bool PresetStore::putBack(const Kept &kept, QString *error) const {
+    const QString path = m_directory + "/" + kept.file + ".json";
+    if (QFile::exists(path)) {
+        if (error)
+            *error = QStringLiteral("There is already a preset named %1").arg(kept.name);
+        return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(kept.bytes) != kept.bytes.size() || !file.commit()) {
+        if (error)
+            *error = file.errorString();
+        return false;
+    }
+    QFile dated(path);
+    if (dated.open(QIODevice::ReadWrite))
+        dated.setFileTime(kept.saved, QFileDevice::FileModificationTime);
+    return true;
+}
+
+bool PresetStore::rename(const QString &name, const QString &to, QString *error) const {
+    Kept kept;
+    if (!keep(name, &kept, error))
+        return false;
+    const QString from = m_directory + "/" + kept.file + ".json";
+    QJsonObject object = QJsonDocument::fromJson(kept.bytes).object();
+    object.insert("name", to.trimmed());
+    const bool same = slug(to) == kept.file;
+    const Kept renamed{slug(to), to.trimmed(), QJsonDocument(object).toJson(QJsonDocument::Indented), kept.saved};
+    // Only the capitals or the spaces changed: the file is its own replacement.
+    if (same && !QFile::remove(from)) {
+        if (error)
+            *error = QStringLiteral("Cannot replace %1").arg(from);
+        return false;
+    }
+    if (!putBack(renamed, error)) {
+        if (same)
+            putBack(kept);
+        return false;
+    }
+    return same || QFile::remove(from);
+}
+
 QString PresetStore::slug(const QString &name) {
     QString slug = name.trimmed().toLower();
     slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9._-]+")), "-");

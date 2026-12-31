@@ -5,7 +5,9 @@
 #include "rew.h"
 
 #include <QDir>
+#include <QDateTime>
 #include <QFile>
+#include <QLocale>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -158,6 +160,7 @@ Backend::Backend(QObject *parent, QString configDirectory)
         emit needsRestartChanged();
     });
     connect(this, &Backend::revisionChanged, this, &Backend::needsRestartChanged);
+    connect(this, &Backend::presetChanged, this, &Backend::presetListChanged); // which one is in use
     connect(this, &Backend::engineStateChanged, this, &Backend::needsRestartChanged);
     connect(m_engine, &AudioEngine::sinkLost, this, [this] { setEngineState(m_engine->state()); });
     connect(m_engine, &AudioEngine::rateChanged, this, [this](int rate) {
@@ -566,10 +569,12 @@ void Backend::adoptRewFilters(const QString &name, const RewResult &result) {
 
 void Backend::adoptCorrection(const QString &name, const QVector<Band> &bands,
                               const QVector<Band> &right, double preamp, const Timing &timing) {
+    // Dated, as a row of numbered ones says nothing about which is which.
     const QStringList taken = m_store.names();
-    QString free = name;
+    const QString dated = QStringLiteral("%1 %2").arg(name, QLocale().toString(QDateTime::currentDateTime(), "d MMM HH:mm"));
+    QString free = dated;
     for (int i = 2; taken.contains(PresetStore::slug(free)); ++i)
-        free = QStringLiteral("%1 %2").arg(name).arg(i);
+        free = QStringLiteral("%1 (%2)").arg(dated).arg(i);
     m_timed = true;
     adoptBands(bands, free, preamp, true, right, timing);
     setBypass(false);
@@ -609,14 +614,61 @@ bool Backend::savePreset(const QString &name) {
     return true;
 }
 
+QVariantList Backend::presets() const {
+    QVariantList list;
+    const QString current = m_presetName.isEmpty() ? QString() : PresetStore::slug(m_presetName);
+    for (const PresetStore::Entry &entry : m_store.list()) {
+        list.append(QVariantMap{{"file", entry.file},
+                                {"name", entry.name},
+                                {"saved", QLocale().toString(entry.saved, "d MMM yyyy, HH:mm")},
+                                {"current", entry.file == current}});
+    }
+    return list;
+}
+
 bool Backend::deletePreset(const QString &name) {
     QString error;
-    if (!m_store.remove(name, &error)) {
+    PresetStore::Kept kept;
+    if (!m_store.keep(name, &kept, &error) || !m_store.remove(name, &error)) {
         showMessage(tr("Could not delete: %1").arg(error));
         return false;
     }
+    m_deleted.append(kept);
     emit presetListChanged();
-    showMessage(tr("Deleted %1.").arg(name));
+    showMessage(tr("Deleted %1.").arg(kept.name));
+    return true;
+}
+
+bool Backend::undoDeletePreset() {
+    if (m_deleted.isEmpty())
+        return false;
+    QString error;
+    if (!m_store.putBack(m_deleted.last(), &error)) {
+        showMessage(tr("Could not put it back: %1").arg(error));
+        return false;
+    }
+    showMessage(tr("%1 is back.").arg(m_deleted.takeLast().name));
+    emit presetListChanged();
+    return true;
+}
+
+bool Backend::renamePreset(const QString &name, const QString &to) {
+    if (to.trimmed().isEmpty()) {
+        showMessage(tr("Give the preset a name first."));
+        return false;
+    }
+    QString error;
+    const bool current = !m_presetName.isEmpty() && PresetStore::slug(m_presetName) == PresetStore::slug(name);
+    if (!m_store.rename(name, to, &error)) {
+        showMessage(tr("Could not rename: %1").arg(error));
+        return false;
+    }
+    if (current) {
+        m_presetName = to.trimmed();
+        emit presetChanged();
+        persistNow();
+    }
+    emit presetListChanged();
     return true;
 }
 

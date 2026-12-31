@@ -8,6 +8,7 @@
         <file>ExplainPopup.qml</file>
         <file>MeasurePopup.qml</file>
         <file>NumberField.qml</file>
+        <file>PresetsPopup.qml</file>
         <file>RewPopup.qml</file>
         <file>RoomCurve.qml</file>
         <file>RoomNumbers.qml</file>

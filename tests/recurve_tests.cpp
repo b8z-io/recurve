@@ -215,6 +215,15 @@ void RecurveTests::presetRoundTrip() {
     QCOMPARE(loaded.bands.at(0).type, BandType::LowShelf);
     QCOMPARE(loaded.bands.at(1).gain, -8.33);
 
+    // Renamed with its date and everything in it.
+    const QDateTime saved = store.list().first().saved;
+    QVERIFY2(store.rename("office-13-sep", "Study", &error), qPrintable(error));
+    QCOMPARE(store.names(), QStringList{"study"});
+    QCOMPARE(store.list().first().name, QString("Study"));
+    QCOMPARE(store.list().first().saved, saved);
+    Preset renamed;
+    QVERIFY(store.load("study", &renamed) && renamed.bands.size() == 2 && renamed.preamp == -5.0);
+
     QVERIFY(store.saveState(loaded));
     Preset state;
     QVERIFY(store.loadState(&state));

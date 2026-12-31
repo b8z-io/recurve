@@ -40,7 +40,8 @@ glitches while you drag a value.
   warns when the curve could clip.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
   run, with a handle on every audible band.
-- **Presets** as plain JSON in `~/.config/recurve/presets/`.
+- **Presets** you can name, rename and delete, as plain JSON in
+  `~/.config/recurve/presets/`.
 - **Runs in the background**: the EQ is a PipeWire sink, so audio is corrected
   whether this window is open or not.
 
@@ -159,8 +160,8 @@ loads as it is. Recurve remembers a file for each microphone.
    at four more places around your seat.
 4. Choose a target, put the microphone back at the seat and press **Check it**
    to hear and measure the result.
-5. Press **Use this**. It is saved as a new preset; the ones you have are left
-   alone.
+5. Press **Use this**. It is saved as a new preset, named by the date and time;
+   the ones you have are left alone. **Presets…** renames and deletes them.
 
 **[Measuring, timing and the graphs, explained](docs/measuring.md)** has the
 whole process, what every control does, how the timing correction works and how
@@ -228,7 +229,7 @@ be redistributed, so Recurve does not include it.
 
 If the export has no preamp line, lower **Preamp** until the highest point of
 the curve sits at or below 0 dB — that is what stops a boost clipping before it
-reaches the DAC. `Ctrl+S` keeps the result as a preset.
+reaches the DAC. `Ctrl+S`, or **Presets…**, keeps the result as a preset.
 
 ## The bundled preset
 
@@ -244,7 +245,7 @@ on it; **Flat** clears everything.
 | `M` | Measure the room |
 | `I` | Import REW filters |
 | `W` | Take filters from a running REW |
-| `Ctrl+S` | Save the current bands as a preset |
+| `Ctrl+S` | Presets: save, rename and delete |
 | `R` | Reset flat |
 | `E` | Install/restart the audio engine |
 | `D` | Make Recurve the default output |
