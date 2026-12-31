@@ -1,7 +1,8 @@
 // Loads the real window. A QML mistake compiles fine and only shows when the
 // app opens, so open it. Cut off from PipeWire and the user's own settings:
 // a Backend that could reach the sink would retune it.
-#include <QFontDatabase>
+#include <QFontMetricsF>
+#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -28,6 +29,12 @@ static QQuickItem *find(QQuickItem *in, const QString &name) {
             return found;
     }
     return nullptr;
+}
+
+// Without fonts, as on a bare Windows runner, every letter is a wide box and no row fits.
+static bool hasLetters() {
+    const QFontMetricsF font{QGuiApplication::font()};
+    return font.horizontalAdvance("iiii") < font.horizontalAdvance("WWWW");
 }
 
 static QQuickItem *findShown(QQuickItem *in, const QString &name) {
@@ -248,7 +255,8 @@ void WindowTests::explainsWhatItHeard() {
         const QQuickItem *form = findShown(qobject_cast<QQuickItem *>(numbers), "roomForm");
         QVERIFY(form);
         for (const QQuickItem *row : form->childItems())
-            QVERIFY(!row->isVisible() || row->x() + row->width() <= form->width() + 1); // nothing runs off the side
+            QVERIFY(!row->isVisible() || !hasLetters()
+                    || row->x() + row->width() <= form->width() + 1); // nothing runs off the side
         measurer.undoRoom();
         QCOMPARE(measurer.room(), mine);
         measurer.openRoom(file);
@@ -347,8 +355,7 @@ void WindowTests::explainsWhatItHeard() {
     shot("room-small");
     auto *inside = qobject_cast<QQuickItem *>(explain->property("contentItem").value<QObject *>());
     QVERIFY(inside);
-    // Without fonts, as on a bare Windows runner, every letter is a wide box.
-    if (!QFontDatabase::families().isEmpty()) {
+    if (hasLetters()) {
         for (QQuickItem *row : inside->childItems().first()->childItems())
             QTRY_VERIFY2(row->width() <= inside->width() + 1, // laid out with the next frame
                          qPrintable(QString("%1 of %2").arg(row->width()).arg(inside->width())));
