@@ -294,21 +294,27 @@ double targetDb(const Target &target, double freq) {
     return bandMagnitudeDb(bass, 48000.0, freq) - slope * std::max(0.0, octaves(1000.0, freq));
 }
 
-Correction correctRoom(const Response &measured, const CorrectionSettings &settings, int rate) {
-    Correction result;
+bool roomLevel(const Response &measured, const Target &target, double *levelDb) {
     double sum = 0.0;
     int count = 0;
     for (const ResponsePoint &point : measured) {
         if (point.freq >= kLevelFromHz && point.freq <= kLevelToHz && point.clearDb >= kTrustedDb) {
-            sum += point.db - targetDb(settings.target, point.freq);
+            sum += point.db - targetDb(target, point.freq);
             ++count;
         }
     }
-    if (count < kPerOctave) {
+    if (count < kPerOctave)
+        return false;
+    *levelDb = sum / count;
+    return true;
+}
+
+Correction correctRoom(const Response &measured, const CorrectionSettings &settings, int rate) {
+    Correction result;
+    if (!roomLevel(measured, settings.target, &result.levelDb)) {
         result.error = tr("The measurement is too noisy to correct. Turn the sweep up and try again.");
         return result;
     }
-    result.levelDb = sum / count;
 
     // Where the speakers give up: going down from the midrange, the first place
     // the octave around it is far below the level.

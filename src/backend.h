@@ -141,6 +141,9 @@ public:
     Q_INVOKABLE QVariantList otherCurve(int points = 240) const;
     Q_INVOKABLE double responseAt(double hz) const;
     Q_INVOKABLE QVariantList bandMarks() const;
+    // What the bands do to the tone at each point of a measurement: the curve
+    // without the preamp, which only makes everything quieter.
+    Q_INVOKABLE QVariantList change() const;
     Q_INVOKABLE void note(const QString &message) { showMessage(message); }
 
     Q_INVOKABLE bool importFile(const QUrl &url);

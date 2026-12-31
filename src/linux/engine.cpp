@@ -374,7 +374,7 @@ QByteArray timingGraph(const Timing &timing, QString *problem) {
                 continue;
             QSaveFile file(path);
             if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly)
-                || file.write(wavFile(phaseFilter(right ? timing.right : timing.left, rate), rate)) < 0 || !file.commit()) {
+                || file.write(wavFile(phaseFilter(right ? timing.right : timing.left, rate, phaseLatencyMs(timing)), rate)) < 0 || !file.commit()) {
                 *problem = path;
                 return {};
             }

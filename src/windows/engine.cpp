@@ -122,7 +122,7 @@ void AudioEngine::play(const QVector<Band> &left, const QVector<Band> &right, do
                 const QString path = d->folder + "/" + phaseFileName(name, rate, side);
                 if (QFile::exists(path) && name == d->filters)
                     continue;
-                if (!write(path, wavFile(phaseFilter(side ? timing.right : timing.left, rate), rate))) {
+                if (!write(path, wavFile(phaseFilter(side ? timing.right : timing.left, rate, phaseLatencyMs(timing)), rate))) {
                     emit failed(tr("Could not write %1").arg(QDir::toNativeSeparators(path)));
                     return;
                 }

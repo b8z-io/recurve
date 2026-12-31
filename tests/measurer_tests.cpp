@@ -2,6 +2,8 @@
 // and the right speaker sound different and one microphone hears both.
 #include <QtTest>
 
+#include <complex>
+
 #include <cmath>
 
 #include "dsp.h"
@@ -67,6 +69,7 @@ private slots:
     void neverSweepsTooLoud();
     void asksAboutADoubtfulPosition();
     void linesUpTheSpeakers();
+    void waitsForALateSubwoofer();
     void correctsTheSpeakerItself();
     void strengthScalesIt();
     void timesLeftAgainstRight();
@@ -360,6 +363,39 @@ void MeasurerTests::linesUpTheSpeakers() {
     QTRY_VERIFY(!again.correctionTiming().phase());
     again.startOver();
     QVERIFY(Measurer(nullptr, path).correctionTiming().none());
+}
+
+void MeasurerTests::waitsForALateSubwoofer() {
+    Measurer measurer(nullptr, file("sub.json"));
+    measurer.setGap({true, 0.0, 0.0, false});
+    const auto seat = [](int i) { return PretendRoom{true, i, 50.0, 3}.measure(); };
+    for (int i = 0; i < 4; ++i)
+        measurer.addPosition(seat(i), seat(i + 4));
+    const Timing timing = measurer.correctionTiming();
+    QVERIFY2(timing.phase(), qPrintable(measurer.result().value("timing").toString()));
+    // One filter: what both sides send to the subwoofer must stay together.
+    QVERIFY(timing.left == timing.right);
+    const double latency = phaseLatencyMs(timing);
+    QVERIFY(latency > kPhaseLatencyMs && latency < 60.0);
+    QVERIFY2(measurer.result().value("timing").toString().contains("ms late now"),
+             qPrintable(measurer.result().value("timing").toString()));
+
+    // Time and nothing else: flat within a quarter of a decibel.
+    const QVector<float> filter = phaseFilter(timing.left, 48000, latency);
+    for (double freq = 25; freq < 18000; freq *= 1.06) {
+        std::complex<double> sum = 0.0;
+        for (int i = 0; i < filter.size(); ++i)
+            sum += double(filter[i]) * std::polar(1.0, -2.0 * M_PI * freq * i / 48000.0);
+        QVERIFY2(std::abs(20.0 * std::log10(std::abs(sum))) < 0.25, qPrintable(QString::number(freq)));
+    }
+
+    // And the window can show the seat with any correction.
+    const QVariantMap room = measurer.seat();
+    for (const char *side : {"left", "right", "both", "wanted"})
+        QCOMPARE(room.value(side).toList().size(), qsizetype(240));
+    QVERIFY(room.value("both").toList()[qRound(24 * std::log2(67 / 20.0))].toDouble() > 4.0); // the boom
+    measurer.startOver();
+    QVERIFY(measurer.seat().isEmpty());
 }
 
 void MeasurerTests::correctsTheSpeakerItself() {

@@ -85,11 +85,19 @@ than the other.
 | --- | --- | --- |
 | **Off** | Tone only | None |
 | **L/R** | Holds back the nearer speaker until the other catches up, and turns down the louder one. Voices settle in the middle. | Under a millisecond or so, on one side |
-| **Full** | Also lines up lows, mids and highs inside each speaker | 20 ms on everything |
+| **Full** | Also lines up lows, mids and highs | 20 ms on everything, up to 50 ms when the bass is very late |
 
-**Why 20 ms?** Nothing can make the bass come sooner. Instead everything else
-waits for it. For music it does not matter, and for video it is too little to
-see. For games, or playing an instrument through it, use **L/R**.
+**Why the delay?** Nothing can make the bass come sooner. Instead everything else
+waits for it. For music it does not matter. For video, 20 ms is too little to
+see; at 40 ms or more some people notice lips running ahead, and most players can
+shift the sound to match. For games, or playing an instrument through it, use
+**L/R**.
+
+**Late bass.** A subwoofer often comes late: its own processing, its crossover and
+its distance all add up. Recurve says which note is latest and by how much, before
+and after. It cannot tell the subwoofer from the room by itself: bass waves are
+longer than most rooms, so every position close to your seat hears the same.
+Left and right get the same filter, as they share the bass.
 
 **How left and right are timed.** The computer's DAC and the microphone each run
 on their own clock, and those drift apart. So the left speaker chirps twice, with
@@ -99,7 +107,7 @@ the right one in between: the two left ones show the drift, and that is taken ou
 late every note is, beyond what its loudness alone explains. What comes from the
 speaker is the same at every position. What comes from the room changes as the
 microphone moves. Only the part that stays the same is corrected, between about
-35 Hz and 6 kHz, and by no more than 12 ms. If it would not make the timing at
+35 Hz and 6 kHz, and by no more than 30 ms. If it would not make the timing at
 least a tenth tighter, Recurve leaves it out and says so.
 
 The filter that does it changes time and not level: within a quarter of a
@@ -246,7 +254,8 @@ is never back in exactly the same place.
 - **Echoes.** EQ changes their tone, not that they are there.
 - **Distortion**, and bass a speaker cannot make.
 - **A subwoofer of its own accord.** When it shares the left and right outputs, it
-  is corrected as part of both speakers and cannot be delayed by itself.
+  is corrected as part of both speakers. **Timing: Full** can hold back everything
+  above it, but its own level, phase and crossover are set on the subwoofer.
 
 ## When something goes wrong
 

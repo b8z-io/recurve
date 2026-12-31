@@ -48,8 +48,13 @@ Analyser::Analyser(QObject *parent, const QString &file, MakeTap make)
     m_timer.setInterval(33);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &Analyser::listen);
-    if (!m_file.isEmpty())
-        m_shown = QSettings(m_file, QSettings::IniFormat).value("live").toBool();
+    if (!m_file.isEmpty()) {
+        const QSettings kept(m_file, QSettings::IniFormat);
+        // Before 0.14 there were only two.
+        const QString view = kept.value("view", kept.value("live").toBool() ? "live" : "curve").toString();
+        if (view == "seat" || view == "live")
+            m_view = view;
+    }
 }
 
 Analyser::~Analyser() = default;
@@ -61,13 +66,13 @@ QList<qreal> Analyser::notes() {
     return list;
 }
 
-void Analyser::setShown(bool shown) {
-    if (shown == m_shown)
+void Analyser::setView(const QString &view) {
+    if (view == m_view)
         return;
-    m_shown = shown;
+    m_view = view;
     if (!m_file.isEmpty())
-        QSettings(m_file, QSettings::IniFormat).setValue("live", shown);
-    emit shownChanged();
+        QSettings(m_file, QSettings::IniFormat).setValue("view", view);
+    emit viewChanged();
 }
 
 void Analyser::setRunning(bool running) {

@@ -375,7 +375,7 @@ QVector<float> Measurer::corrected(const QVector<float> &sound, bool right) cons
     const QVector<Band> &bands = right && m_separate ? m_right.bands : m_correction.bands;
     const double gain = std::pow(10.0, (m_result.value("preamp").toDouble()
                                         + (right ? m_timing.rightTrimDb : m_timing.leftTrimDb)) / 20.0);
-    QVector<float> out = m_timing.phase() ? convolved(sound, phaseFilter(right ? m_timing.right : m_timing.left, kRate))
+    QVector<float> out = m_timing.phase() ? convolved(sound, phaseFilter(right ? m_timing.right : m_timing.left, kRate, phaseLatencyMs(m_timing)))
                                           : sound;
     for (const Band &band : bands) {
         if (band.flat())
@@ -601,33 +601,51 @@ Response Measurer::calibrated(Response response) const {
 
 // Only when the positions change: this takes a moment.
 void Measurer::workOutTiming() {
-    for (const int side : {0, 1}) {
-        Lined &lined = m_lined[side];
-        lined = {};
-        QVector<QVector<float>> impulses;
-        QVector<Response> responses;
-        for (const Position &position : std::as_const(m_positions)) {
-            responses << (side ? position.right : position.left);
+    QVector<QVector<float>> impulses[2], all;
+    QVector<Response> responses;
+    for (const Position &position : std::as_const(m_positions)) {
+        responses << position.left << position.right;
+        for (const int side : {0, 1}) {
             const QVector<float> &impulse = side ? position.rightImpulse : position.leftImpulse;
             if (!impulse.isEmpty())
-                impulses << impulse;
+                impulses[side] << impulse;
         }
-        if (impulses.isEmpty())
-            continue;
-        const Response room = averageResponses(responses);
-        lined.before = lateness(impulses, kRate);
-        const Correction bass = correctRoom(room, CorrectionSettings{}, kRate);
-        lined.later = undoLateness(lined.before, bass.ok ? bass.lowestHz : 60.0);
-        const QVector<float> filter = phaseFilter(lined.later, kRate);
-        const int latency = qRound(kPhaseLatencyMs * kRate / 1000.0);
+    }
+    all = impulses[0] + impulses[1];
+    m_lined[0] = m_lined[1] = {};
+    if (impulses[0].isEmpty() || impulses[1].isEmpty())
+        return;
+    // One filter for both. They share the bass, often through one subwoofer,
+    // and held back differently it would cancel itself.
+    const Correction bass = correctRoom(averageResponses(responses), CorrectionSettings{}, kRate);
+    const Lateness together = lateness(all, kRate);
+    Timing timing;
+    timing.left = timing.right = undoLateness(together, bass.ok ? bass.lowestHz : 60.0);
+    const double latencyMs = phaseLatencyMs(timing);
+    const QVector<float> filter = phaseFilter(timing.left, kRate, latencyMs);
+    const int latency = qRound(latencyMs * kRate / 1000.0);
+    QVector<QVector<float>> allAfter;
+    for (const int side : {0, 1}) {
+        Lined &lined = m_lined[side];
+        lined.before = lateness(impulses[side], kRate);
+        lined.later = timing.left;
         QVector<QVector<float>> after;
-        for (const QVector<float> &impulse : std::as_const(impulses)) {
-            after << convolved(impulse, filter).mid(latency, kKeptLength);
-            lined.from += spread(lateness({impulse}, kRate)) / double(impulses.size());
-            lined.to += spread(lateness({after.last()}, kRate)) / double(impulses.size());
-        }
+        for (const QVector<float> &impulse : std::as_const(impulses[side]))
+            after << convolved(impulse, filter).mid(latency - kKeptEarly * kRate / 48000, kKeptLength);
         lined.after = lateness(after, kRate);
-        lined.worth = impulses.size() >= kPositionsForPhase && lined.to < kWorthLining * lined.from;
+        allAfter += after;
+    }
+    // Together, so that an echo at one position cannot speak for the rest.
+    const Lateness lined = lateness(allAfter, kRate);
+    const double from = spread(together), to = spread(lined);
+    const LateBass latest = latestBass(together);
+    const double latestAfter = latest.ms > 0.0 ? lined.ms[qRound(24.0 * std::log2(latest.freq / 20.0))] : 0.0;
+    for (Lined &lined : m_lined) {
+        lined.from = from;
+        lined.to = to;
+        lined.latest = latest;
+        lined.latestAfter = latestAfter;
+        lined.worth = m_positions.size() >= kPositionsForPhase && to < kWorthLining * from;
     }
 }
 
@@ -840,11 +858,19 @@ void Measurer::workOut() {
     else if (withImpulses < kPositionsForPhase)
         said << tr("Lining up lows and highs needs at least three positions.");
     else if (!m_lined[0].worth || !m_lined[1].worth)
-        said << tr("Lows and highs are already as well lined up as a filter could make them.");
+        said << (m_lined[0].latest.ms > 5.0
+                     ? tr("The bass near %1 Hz comes %2 ms late, but a filter would not make it much better.")
+                           .arg(qRound(m_lined[0].latest.freq)).arg(qRound(m_lined[0].latest.ms))
+                     : tr("Lows and highs are already lined up well."));
     else
         said << tr("Lining up lows and highs makes the timing %1 % tighter, for %2 ms of delay.")
                     .arg(qRound(100.0 * (1.0 - (m_lined[0].to + m_lined[1].to) / (m_lined[0].from + m_lined[1].from))))
-                    .arg(kPhaseLatencyMs);
+                    .arg(phaseLatencyMs({0, 0, 0, 0, m_lined[0].later, m_lined[1].later}));
+    // Named, since it is the part that can be heard.
+    if (withImpulses >= kPositionsForPhase && m_lined[0].worth && m_lined[1].worth && m_lined[0].latest.ms > 5.0)
+        said << tr("The bass near %1 Hz comes %2 ms late now, and about %3 ms with it.")
+                    .arg(qRound(m_lined[0].latest.freq)).arg(qRound(m_lined[0].latest.ms))
+                    .arg(std::max(0, qRound(m_lined[0].latestAfter)));
     const bool ok = m_correction.ok && (!m_separate || m_right.ok);
     m_result = {{"ok", ok},
                 {"error", m_correction.ok ? m_right.error : m_correction.error},
@@ -863,6 +889,28 @@ void Measurer::workOut() {
 }
 
 void Measurer::workOutPlace() {
+    m_seat.clear();
+    if (!m_positions.isEmpty()) {
+        QVector<Response> left, right;
+        for (const Position &position : std::as_const(m_positions)) {
+            left << position.left;
+            right << position.right;
+        }
+        const auto level = [this](const QVector<Response> &sweeps) {
+            const Response room = calibrated(averageResponses(sweeps));
+            QVariantList values;
+            double level = 0.0;
+            if (roomLevel(room, m_settings.target, &level)) {
+                for (const ResponsePoint &point : room)
+                    values.append(point.db - level);
+            }
+            return values;
+        };
+        QVariantList wanted;
+        for (const double freq : responseGrid())
+            wanted.append(targetDb(m_settings.target, freq));
+        m_seat = {{"left", level(left)}, {"right", level(right)}, {"both", level(left + right)}, {"wanted", wanted}};
+    }
     m_place = explainPlace(m_room, m_result.value("curves").toMap(), m_gap.ok, m_gap.rightLaterMs);
     emit roomChanged();
 }

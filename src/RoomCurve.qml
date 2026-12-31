@@ -6,6 +6,9 @@ Item {
 
     // "left" or "right", when each has its own correction.
     property string side: "left"
+    // With the correction that is playing now, instead of the suggested one.
+    // Then side can also be "both".
+    property bool playing: false
     readonly property int highest: 15
     readonly property int lowest: -21
 
@@ -21,7 +24,15 @@ Item {
         function onResultChanged() { canvas.requestPaint() }
     }
 
+    Connections {
+        target: backend
+        enabled: root.playing
+        function onRevisionChanged() { canvas.requestPaint() }
+        function onBypassChanged() { canvas.requestPaint() }
+    }
+
     onSideChanged: canvas.requestPaint()
+    onVisibleChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
 
@@ -65,13 +76,20 @@ Item {
         }
 
         var curves = measurer.result.curves
-        var fine = measurer.showFft && curves ? (curves[root.side] || {}).fft || (curves[root.side + "Shared"] || {}).fft : undefined
+        var fine = !root.playing && measurer.showFft && curves ? (curves[root.side] || {}).fft || (curves[root.side + "Shared"] || {}).fft : undefined
         var result = curves ? (curves.both ? curves.both : curves[root.side]) : undefined
+        if (root.playing) {
+            var room = measurer.seat[root.side] || []
+            var change = backend.change()
+            result = room.length === 0 ? undefined
+                                       : { measured: room, wanted: measurer.seat.wanted, corrected: room.map((db, n) => db + change[n]) }
+        }
         if (!result) {
             ctx.fillStyle = "#776D66"
             ctx.font = "13px sans-serif"
             ctx.textBaseline = "middle"
-            ctx.fillText(qsTr("Your room's curve appears here after the first position."), left + plotW / 2, top + plotH / 2)
+            ctx.fillText(root.playing ? qsTr("Measure your room first, then this shows what reaches your seat.")
+                                      : qsTr("Your room's curve appears here after the first position."), left + plotW / 2, top + plotH / 2)
             return
         }
 
@@ -108,10 +126,10 @@ Item {
             ctx.stroke()
             ctx.globalAlpha = 1
         }
-        var lines = [[result.measured, "#8A7F78", 1.5, qsTr("Now")],
+        var lines = [[result.measured, "#8A7F78", 1.5, root.playing ? qsTr("Your room alone") : qsTr("Now")],
                      [result.wanted, "#D8B77F", 1.2, qsTr("Target")]]
-        if (measurer.result.ok)
-            lines.push([result.corrected, "" + theme.accent, 2.2, qsTr("Corrected (predicted)")])
+        if (root.playing || measurer.result.ok)
+            lines.push([result.corrected, "" + theme.accent, 2.2, root.playing ? qsTr("With what is playing (predicted)") : qsTr("Corrected (predicted)")])
         var at = left
         for (var k = 0; k < lines.length; k++) {
             draw(lines[k][0], lines[k][1], lines[k][2])
@@ -123,6 +141,22 @@ Item {
             ctx.fillStyle = "#E5DCCC"
             ctx.fillText(lines[k][3], at + 20, 13)
             at += 40 + ctx.measureText(lines[k][3]).width
+        }
+
+        // The bands that do it, numbered as in the list.
+        var marks = root.playing && !backend.bypass ? backend.bandMarks() : []
+        for (var m = 0; m < marks.length; m++) {
+            var near = Math.max(0, Math.min(result.corrected.length - 1, Math.round(24 * Math.log(marks[m].freq / 20) / Math.LN2)))
+            var mx = xFor(marks[m].freq), my = yFor(result.corrected[near])
+            ctx.beginPath()
+            ctx.arc(mx, my, 4, 0, Math.PI * 2)
+            ctx.fillStyle = "" + theme.accent
+            ctx.fill()
+            ctx.fillStyle = "#8A7F78"
+            ctx.font = "10px sans-serif"
+            ctx.textAlign = "center"
+            ctx.textBaseline = "bottom"
+            ctx.fillText("" + marks[m].index, mx, my - 6)
         }
     }
 }

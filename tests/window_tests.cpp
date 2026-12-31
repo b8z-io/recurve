@@ -82,6 +82,7 @@ private slots:
     void keepsACorrectionAsANewPreset();
     void barsShowTheRightNotes();
     void barsFollowTheMusic();
+    void seatFollowsTheSliders();
     void toneSlidersAreBands();
     void toneSparesBandsSwitchedOff();
     void toneNeedsAFreeBand();
@@ -566,9 +567,9 @@ void WindowTests::barsFollowTheMusic() {
     const QString file = folder.filePath("window.ini");
     {
         Analyser analyser(nullptr, file, PretendTap::make);
-        QVERIFY(!analyser.shown());
+        QCOMPARE(analyser.view(), QString("curve"));
         PretendTap::opened = 0;
-        analyser.setShown(true);
+        analyser.setView("live");
         QCOMPARE(PretendTap::opened, 0); // shown is not yet listening
         analyser.setRunning(true);
         QTRY_VERIFY(PretendTap::latest);
@@ -588,7 +589,7 @@ void WindowTests::barsFollowTheMusic() {
         analyser.setRunning(false);
         QVERIFY(!PretendTap::latest); // nothing listens any more
     }
-    QVERIFY(Analyser(nullptr, file, PretendTap::make).shown());
+    QCOMPARE(Analyser(nullptr, file, PretendTap::make).view(), QString("live"));
 
     Theme theme;
     Analyser analyser(nullptr, {}, PretendTap::make);
@@ -608,6 +609,51 @@ void WindowTests::barsFollowTheMusic() {
     QCOMPARE(lit.isNull(), false);
     if (const QString shots = qEnvironmentVariable("RECURVE_SHOTS"); !shots.isEmpty())
         lit.save(shots + "/bars.png");
+}
+
+void WindowTests::seatFollowsTheSliders() {
+    const QTemporaryDir folder;
+    Measurer measurer(nullptr, folder.filePath("room.json"));
+    Backend backend;
+    backend.resetFlat();
+    backend.setSide("both");
+    Theme theme;
+    QQuickView view;
+    view.rootContext()->setContextProperty("measurer", &measurer);
+    view.rootContext()->setContextProperty("backend", &backend);
+    view.rootContext()->setContextProperty("theme", &theme);
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(1000, 230);
+    view.setInitialProperties({{"playing", true}, {"side", "both"}});
+    view.setSource(QUrl("qrc:/RoomCurve.qml"));
+    QVERIFY(view.errors().isEmpty());
+    view.show();
+    const auto picture = [&] { QTest::qWait(150); return view.grabWindow(); };
+    const QImage empty = picture();
+    measurer.addPosition(PretendRoom{true, 0}.measure(), PretendRoom{true, 0}.measure(1.2));
+    const QImage room = picture();
+    QVERIFY(room != empty);
+
+    // A slider moves what is predicted, by as much as it says.
+    backend.setBass(5.0);
+    QCOMPARE(backend.change().size(), measurer.seat().value("both").toList().size());
+    QVERIFY(std::abs(backend.change()[24].toDouble() - 5.0) < 0.3); // 40 Hz
+    const QImage bass = picture();
+    QVERIFY(bass != room);
+    // The preamp only makes it quieter, which is not a matter of tone.
+    const double preamp = backend.preamp();
+    backend.setPreamp(-6.0);
+    QVERIFY(std::abs(backend.change()[24].toDouble() - 5.0) < 0.3);
+    // Bypassed, the room is all there is.
+    backend.setBypass(true);
+    QCOMPARE(backend.change()[24].toDouble(), 0.0);
+    QVERIFY(picture() != bass);
+    backend.setBypass(false);
+    if (const QString shots = qEnvironmentVariable("RECURVE_SHOTS"); !shots.isEmpty())
+        picture().save(shots + "/seat.png");
+    // As it was, for the next one.
+    backend.setPreamp(preamp);
+    backend.setBass(0.0);
 }
 
 void WindowTests::toneSlidersAreBands() {

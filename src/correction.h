@@ -86,4 +86,7 @@ struct Correction {
     double lowestHz = 0.0; // nothing below this is boosted
 };
 
+// How loud it is on the whole, against the target; false when it is too noisy.
+bool roomLevel(const Response &measured, const Target &target, double *levelDb);
+
 Correction correctRoom(const Response &measured, const CorrectionSettings &settings, int rate = 48000);

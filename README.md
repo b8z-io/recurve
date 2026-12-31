@@ -38,6 +38,10 @@ glitches while you drag a value.
   boosts do not clip before they reach your DAC.
 - **Bass and treble sliders** on top of the correction, and a peak readout that
   warns when the curve could clip.
+- **At your seat**: press `S` to see your room as measured, the target, and what
+  the correction that is playing should make of it, moving with the sliders.
+- **Late bass**: a subwoofer or a room that delays the lowest notes is heard at
+  every position, named, and evened out by holding back the rest.
 - **Live bars**: press `L` to watch the music in 31 third-octave bars, like an
   old graphic equaliser. It only listens, and only while it is on screen.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
@@ -248,6 +252,8 @@ on it; **Flat** clears everything.
 | `I` | Import REW filters |
 | `W` | Take filters from a running REW |
 | `Ctrl+S` | Presets: save, rename and delete |
+| `S` | At your seat, or the correction |
+| `L` | Live bars, or the correction |
 | `R` | Reset flat |
 | `E` | Install/restart the audio engine |
 | `D` | Make Recurve the default output |

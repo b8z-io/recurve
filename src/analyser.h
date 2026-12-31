@@ -17,8 +17,8 @@ class Analyser : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
-    // Whether the window shows it instead of the curve. Remembered.
-    Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged)
+    // Which graph the window shows: "curve", "seat" or "live". Remembered.
+    Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
     // From 0 to 1, lowest note first.
     Q_PROPERTY(QList<qreal> levels READ levels NOTIFY moved)
     Q_PROPERTY(QList<qreal> peaks READ peaks NOTIFY moved)
@@ -58,8 +58,8 @@ public:
 
     bool running() const { return m_timer.isActive(); }
     void setRunning(bool running);
-    bool shown() const { return m_shown; }
-    void setShown(bool shown);
+    QString view() const { return m_view; }
+    void setView(const QString &view);
     bool playing() const { return m_playing; }
     QList<qreal> levels() const { return m_levels; }
     QList<qreal> peaks() const { return m_peaks; }
@@ -71,7 +71,7 @@ public:
 
 signals:
     void runningChanged();
-    void shownChanged();
+    void viewChanged();
     void playingChanged();
     void moved();
 
@@ -85,7 +85,7 @@ private:
     QTimer m_timer;
     QElapsedTimer m_clock, m_sinceSound, m_sinceOpened;
     quint64 m_seen = 0;
-    bool m_shown = false;
+    QString m_view = QStringLiteral("curve");
     bool m_playing = false;
     double m_top = 0.0;
     std::vector<double> m_db, m_peakDb, m_held;

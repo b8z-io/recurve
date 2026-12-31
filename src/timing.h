@@ -28,10 +28,12 @@ Q_DECLARE_METATYPE(Timing)
 QJsonObject timingToJson(const Timing &timing);
 Timing timingFromJson(const QJsonObject &object); // none() when it is not one
 
-// Everything passing through the filter comes this much later.
+// Everything passing through the filter comes this much later, or more when the
+// bass is later than usual: all else has to wait for it. The same for both sides.
 inline constexpr double kPhaseLatencyMs = 20.0;
+double phaseLatencyMs(const Timing &timing);
 // The filter itself, for one speaker at one sampling rate. Flat in level.
-QVector<float> phaseFilter(const QVector<double> &laterMs, int rate);
+QVector<float> phaseFilter(const QVector<double> &laterMs, int rate, double latencyMs = kPhaseLatencyMs);
 
 // The filters of a correction as files, for an engine that reads them itself.
 // Made for every rate it may run at, and named after what is in them.
@@ -43,6 +45,8 @@ QByteArray wavFile(const QVector<float> &samples, int rate);
 
 // Impulse responses as kept: the direct sound this many samples in.
 inline constexpr int kKeptBefore = 960;
+// Once lined up, the bass starts before the rest, and needs more than that.
+inline constexpr int kKeptEarly = 1440;
 inline constexpr int kKeptLength = 18240; // 380 ms at 48 kHz
 
 // How late each point of responseGrid() arrives beyond what its level explains,
@@ -55,11 +59,17 @@ struct Lateness {
 };
 Lateness lateness(const QVector<QVector<float>> &impulses, int rate);
 
+// The bass note that is latest, as far as the positions agree on it.
+struct LateBass {
+    double freq = 0.0, ms = 0.0;
+};
+LateBass latestBass(const Lateness &lateness);
+
 // What a filter should add to undo it, as far as that is safe: only what all
 // positions share, only where the speaker plays, and never by much.
 QVector<double> undoLateness(const Lateness &lateness, double lowestHz);
 
-// One number for a whole curve: typical lateness from 60 Hz to 3 kHz, in
+// One number for a whole curve: typical lateness from 40 Hz to 3 kHz, in
 // cycles, so that bass and treble count alike.
 double spread(const Lateness &lateness);
 

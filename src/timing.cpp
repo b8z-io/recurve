@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <numeric>
 #include <vector>
 
 namespace {
@@ -29,8 +30,11 @@ constexpr double kMostGapMs = 12.0;
 constexpr double kCycles = 5.0;
 constexpr double kLongestWindow = 0.12; // seconds
 
-constexpr double kMostShiftMs = 12.0;
-constexpr double kMostShiftCycles = 0.9;
+// A subwoofer with a processor of its own can be this late.
+constexpr double kMostShiftMs = 30.0;
+constexpr double kMostShiftCycles = 1.4;
+// The filter needs this much room besides what it holds back.
+constexpr double kPhaseRoomMs = 18.0;
 
 size_t powerOfTwo(size_t least) {
     size_t size = 1;
@@ -210,9 +214,18 @@ QByteArray wavFile(const QVector<float> &samples, int rate) {
     return wav;
 }
 
-QVector<float> phaseFilter(const QVector<double> &laterMs, int rate) {
+double phaseLatencyMs(const Timing &timing) {
+    double most = 0.0;
+    for (const QVector<double> *side : {&timing.left, &timing.right}) {
+        for (const double ms : *side)
+            most = std::max(most, -ms);
+    }
+    return std::max(kPhaseLatencyMs, std::ceil(most + kPhaseRoomMs));
+}
+
+QVector<float> phaseFilter(const QVector<double> &laterMs, int rate, double latencyMs) {
     const int length = int(std::lround(rate * 8192.0 / 48000.0));
-    const int centre = int(std::lround(kPhaseLatencyMs * rate / 1000.0));
+    const int centre = int(std::lround(latencyMs * rate / 1000.0));
     const size_t size = powerOfTwo(size_t(length) * 4);
     const double binHz = double(rate) / double(size);
 
@@ -237,17 +250,31 @@ QVector<float> phaseFilter(const QVector<double> &laterMs, int rate) {
         if (i > 0 && i < size / 2)
             spectrum[size - i] = std::conj(value);
     }
-    transform(spectrum, true);
-    QVector<float> filter(length);
     const int fadeIn = centre / 3, fadeOut = length / 3;
-    for (int i = 0; i < length; ++i) {
-        double window = 1.0;
-        if (i < fadeIn)
-            window = 0.5 - 0.5 * std::cos(kPi * i / fadeIn);
-        else if (i >= length - fadeOut)
-            window = 0.5 - 0.5 * std::cos(kPi * (length - 1 - i) / fadeOut);
-        filter[i] = float(spectrum[size_t(i)].real() * window);
+    std::vector<Complex> made;
+    // Cutting it to length costs a little level where the timing bends. Ask for
+    // that much more, until it is flat.
+    for (int turn = 0; turn < 6; ++turn) {
+        made = spectrum;
+        transform(made, true);
+        for (size_t i = 0; i < size; ++i) {
+            double window = 1.0;
+            if (i >= size_t(length))
+                window = 0.0;
+            else if (i < size_t(fadeIn))
+                window = 0.5 - 0.5 * std::cos(kPi * double(i) / fadeIn);
+            else if (i >= size_t(length - fadeOut))
+                window = 0.5 - 0.5 * std::cos(kPi * double(size_t(length) - 1 - i) / fadeOut);
+            made[i] = made[i].real() * window;
+        }
+        std::vector<Complex> heard = made;
+        transform(heard, false);
+        for (size_t i = 0; i < size; ++i)
+            spectrum[i] *= std::clamp(1.0 / std::max(std::abs(heard[i]), 0.1), 0.7, 1.4);
     }
+    QVector<float> filter(length);
+    for (int i = 0; i < length; ++i)
+        filter[i] = float(made[size_t(i)].real());
     return filter;
 }
 
@@ -256,52 +283,77 @@ double firstArrival(const QVector<float> &impulse, int rate) {
     return firstPeak(analytic(impulse, rate, 2000.0, 10000.0), 0, std::min(int(impulse.size()), kKeptBefore + rate / 20), 0.5);
 }
 
-Lateness lateness(const QVector<QVector<float>> &impulses, int rate) {
-    const QVector<double> grid = responseGrid();
-    QVector<Complex> together(grid.size());
-    for (const QVector<float> &impulse : impulses) {
-        const QVector<Complex> spectrum = earlySpectrum(impulse, rate, firstArrival(impulse, rate));
-        const QVector<double> expected = minimumPhase(spectrum, rate);
-        QVector<Complex> extra;
-        for (int i = 0; i < grid.size(); ++i)
-            extra.append(std::polar(1.0, std::arg(spectrum[i]) - expected[i]));
-        // What is left of a plain delay, from the midrange up.
-        double sum = 0.0, count = 0.0;
-        for (int i = 1; i < grid.size(); ++i) {
-            if (grid[i] < 1500.0 || grid[i] > 8000.0)
-                continue;
-            sum += -std::arg(extra[i] * std::conj(extra[i - 1])) / (2.0 * kPi * (grid[i] - grid[i - 1]));
-            ++count;
-        }
-        const double delay = sum / count;
-        // And a common angle, so that positions can be compared.
-        Complex mean = 0.0;
-        for (int i = 0; i < grid.size(); ++i) {
-            extra[i] *= std::polar(1.0, 2.0 * kPi * grid[i] * delay);
-            if (grid[i] >= 1500.0 && grid[i] <= 8000.0)
-                mean += extra[i];
-        }
-        const Complex turn = std::abs(mean) > 0.0 ? std::conj(mean) / std::abs(mean) : Complex(1.0);
-        for (int i = 0; i < grid.size(); ++i)
-            together[i] += extra[i] * turn / double(impulses.size());
-    }
+namespace {
 
-    Lateness result;
+// One position's lateness, in ms at each point of the grid.
+QVector<double> latenessAt(const QVector<float> &impulse, int rate) {
+    const QVector<double> grid = responseGrid();
+    const QVector<Complex> spectrum = earlySpectrum(impulse, rate, firstArrival(impulse, rate));
+    const QVector<double> expected = minimumPhase(spectrum, rate);
+    QVector<Complex> extra;
+    for (int i = 0; i < grid.size(); ++i)
+        extra.append(std::polar(1.0, std::arg(spectrum[i]) - expected[i]));
+    // What is left of a plain delay, from the midrange up.
+    double sum = 0.0, count = 0.0;
+    for (int i = 1; i < grid.size(); ++i) {
+        if (grid[i] < 1500.0 || grid[i] > 8000.0)
+            continue;
+        sum += -std::arg(extra[i] * std::conj(extra[i - 1])) / (2.0 * kPi * (grid[i] - grid[i - 1]));
+        ++count;
+    }
+    const double delay = sum / count;
+    for (int i = 0; i < grid.size(); ++i)
+        extra[i] *= std::polar(1.0, 2.0 * kPi * grid[i] * delay);
+    QVector<double> ms;
     for (int i = 0; i < grid.size(); ++i) {
         // Smoothed over a third of an octave.
         Complex turned = 0.0;
-        double alike = 0.0, weights = 0.0;
-        for (int k = std::max(1, i - 6); k <= std::min(int(grid.size()) - 1, i + 6); ++k) {
-            const double weight = 1.0 + std::cos(kPi * (k - i) / 7.0);
-            turned += weight * together[k] * std::conj(together[k - 1]);
-            alike += weight * std::abs(together[k]);
-            weights += weight;
-        }
-        const double cycles = -std::arg(turned) / (2.0 * kPi);
-        result.ms.append(1000.0 * cycles / (grid[i] * (1.0 - std::pow(2.0, -1.0 / 24.0))));
-        result.steady.append(alike / weights);
+        for (int k = std::max(1, i - 6); k <= std::min(int(grid.size()) - 1, i + 6); ++k)
+            turned += (1.0 + std::cos(kPi * (k - i) / 7.0)) * extra[k] * std::conj(extra[k - 1]);
+        ms.append(1000.0 * -std::arg(turned) / (2.0 * kPi) / (grid[i] * (1.0 - std::pow(2.0, -1.0 / 24.0))));
+    }
+    return ms;
+}
+
+double median(QVector<double> values) {
+    std::sort(values.begin(), values.end());
+    const qsizetype half = values.size() / 2;
+    return values.size() % 2 ? values[half] : (values[half - 1] + values[half]) / 2.0;
+}
+
+} // namespace
+
+Lateness lateness(const QVector<QVector<float>> &impulses, int rate) {
+    QVector<QVector<double>> each;
+    for (const QVector<float> &impulse : impulses)
+        each << latenessAt(impulse, rate);
+    const QVector<double> grid = responseGrid();
+    Lateness result;
+    for (int i = 0; i < grid.size(); ++i) {
+        // The middle one: an echo that cancels a note at one position makes it
+        // look very late there, and says nothing about the speaker.
+        QVector<double> here, apart;
+        for (const QVector<double> &one : std::as_const(each))
+            here << one[i];
+        const double ms = median(here);
+        // How late, position by position, and not at what phase: that hangs on
+        // the last few microseconds of the treble, which no microphone holds.
+        for (const double one : std::as_const(here))
+            apart << std::abs(one - ms) * grid[i] / 1000.0;
+        result.ms.append(ms);
+        result.steady.append(1.0 / (1.0 + 4.0 * std::accumulate(apart.begin(), apart.end(), 0.0) / double(apart.size())));
     }
     return result;
+}
+
+LateBass latestBass(const Lateness &lateness) {
+    const QVector<double> grid = responseGrid();
+    LateBass latest;
+    for (int i = 0; i < grid.size(); ++i) {
+        if (grid[i] > 40.0 && grid[i] < 160.0 && lateness.steady[i] > 0.7 && lateness.ms[i] > latest.ms)
+            latest = {grid[i], lateness.ms[i]};
+    }
+    return latest;
 }
 
 QVector<double> undoLateness(const Lateness &lateness, double lowestHz) {
@@ -336,7 +388,7 @@ double spread(const Lateness &lateness) {
     double sum = 0.0;
     int count = 0;
     for (int i = 0; i < grid.size(); ++i) {
-        if (grid[i] < 60.0 || grid[i] > 3000.0)
+        if (grid[i] < 40.0 || grid[i] > 3000.0)
             continue;
         const double cycles = std::clamp(lateness.ms[i] * grid[i] / 1000.0, -3.0, 3.0);
         sum += cycles * cycles;

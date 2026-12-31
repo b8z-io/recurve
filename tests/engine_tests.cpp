@@ -225,13 +225,28 @@ void EngineTests::linesUpTheSpeakers() {
         timing.right.append(0.0);
     }
     timing.leftTrimDb = -2.0;
-    const auto late = [&] {
+    const auto late = [&](int note = 59, int early = 0) {
         const SweepResult result = through(SweepRecorder::Channel::Left);
-        return lateness({result.impulse.mid(result.peakIndex - kKeptBefore, kKeptLength)}, 48000).ms[59];
+        return lateness({result.impulse.mid(result.peakIndex - kKeptBefore - early, kKeptLength)}, 48000).ms[note];
     };
     {
         Backend backend;
         QTRY_VERIFY_WITH_TIMEOUT(backend.engineLive(), 5000);
+        backend.adoptCorrection("Untimed", kLeft, kRight, kPreamp);
+        QTest::qWait(500);
+        // A slow subwoofer needs everything else held back for longer.
+        Timing sub;
+        for (int i = 0; i < 240; ++i)
+            sub.left.append(-22.0 * std::exp(-std::pow((i - 28) / 16.0, 2.0)));
+        sub.right = sub.left;
+        const double slow = late(28, kKeptEarly);
+        backend.adoptCorrection("Sub", kLeft, kRight, kPreamp, sub);
+        QTest::qWait(800);
+        const double waited = slow - late(28, kKeptEarly);
+        qInfo("for a slow subwoofer: 45 Hz comes %.1f ms sooner, held back %.0f ms", waited, phaseLatencyMs(sub));
+        QVERIFY(waited > 15.0 && waited < 25.0); // a filter this short rounds the top off
+        QVERIFY(difference(SweepRecorder::Channel::Left, kLeft, kPreamp) < 0.6);
+
         backend.adoptCorrection("Untimed", kLeft, kRight, kPreamp);
         QTest::qWait(500);
         const double before = late();

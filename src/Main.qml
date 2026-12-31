@@ -31,7 +31,8 @@ ApplicationWindow {
     Shortcut { sequence: "W"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: rewPopup.open() }
     Shortcut { sequence: "M"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: measurePopup.open() }
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: presetsPopup.open() }
-    Shortcut { sequence: "L"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: analyser.shown = !analyser.shown }
+    Shortcut { sequence: "L"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: analyser.view = analyser.view === "live" ? "curve" : "live" }
+    Shortcut { sequence: "S"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: analyser.view = analyser.view === "seat" ? "curve" : "seat" }
     Shortcut { sequence: "R"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
     Shortcut { sequence: "E"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
     Shortcut { sequence: "D"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.makeDefault() }
@@ -161,16 +162,17 @@ ApplicationWindow {
 
                 Choice {
                     objectName: "graphChoice"
-                    options: [["curve", qsTr("Correction")], ["live", qsTr("Live")]]
-                    chosen: analyser.shown ? "live" : "curve"
-                    onPicked: (key) => analyser.shown = key === "live"
+                    options: [["curve", qsTr("Correction")], ["seat", qsTr("At your seat")], ["live", qsTr("Live")]]
+                    chosen: analyser.view
+                    onPicked: (key) => analyser.view = key
                 }
                 Label {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     color: win.dim
                     font.pixelSize: 11
-                    text: !analyser.shown ? qsTr("What Recurve does to the sound, not what you hear. A cut here tames a boom in the room.")
+                    text: analyser.view === "seat" ? (measurer.positions > 0 ? qsTr("What should reach your ears: your room plus the correction. Only for the speakers and the seat you measured.") : "")
+                        : analyser.view === "curve" ? qsTr("What Recurve does to the sound, not what you hear. A cut here tames a boom in the room.")
                         : Qt.platform.os === "linux" ? qsTr("The music on its way to your speakers, after the correction. The room is not in it.")
                                                      : qsTr("The music Windows is playing. The room is not in it.")
                 }
@@ -180,17 +182,24 @@ ApplicationWindow {
             Binding {
                 target: analyser
                 property: "running"
-                value: analyser.shown && backend.engineLive && !measurePopup.visible
+                value: analyser.view === "live" && backend.engineLive && !measurePopup.visible
                        && win.visible && win.visibility !== Window.Minimized
             }
 
             Curve {
-                visible: !analyser.shown
+                visible: analyser.view === "curve"
+                anchors { fill: parent; margins: 12; topMargin: 38 }
+            }
+            RoomCurve {
+                objectName: "seatCurve"
+                visible: analyser.view === "seat"
+                playing: true
+                side: backend.side
                 anchors { fill: parent; margins: 12; topMargin: 38 }
             }
             Bars {
                 objectName: "bars"
-                visible: analyser.shown
+                visible: analyser.view === "live"
                 anchors { fill: parent; margins: 12; topMargin: 38 }
             }
 
@@ -609,6 +618,7 @@ ApplicationWindow {
                         [qsTr("I"), qsTr("Import REW filters")],
                         [qsTr("W"), qsTr("Take filters from a running REW")],
                         [qsTr("Ctrl+S"), qsTr("Presets: save, rename and delete")],
+                        [qsTr("S"), qsTr("Show the sound at your seat, or the correction")],
                         [qsTr("L"), qsTr("Show the music live, or the correction")],
                         [qsTr("R"), qsTr("Reset flat")],
                         [qsTr("E"), qsTr("Set up the audio engine")],

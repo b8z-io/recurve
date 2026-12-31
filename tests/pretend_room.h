@@ -13,6 +13,7 @@ struct PretendRoom {
     bool echoes = true;
     int position = 0;
     double lateHz = 90.0; // the speaker's own delay in the bass
+    int lateTimes = 1;    // more for a slow subwoofer
 
     SweepResult measure(double louder = 1.0) const {
         constexpr int rate = 48000;
@@ -35,7 +36,9 @@ struct PretendRoom {
                 value = y;
             }
         };
-        for (const double freq : {lateHz, 2200.0}) { // all-pass: only time
+        QVector<double> late(lateTimes, lateHz);
+        late << 2200.0;
+        for (const double freq : std::as_const(late)) { // all-pass: only time
             const double w = 2 * M_PI * freq / rate, a = std::sin(w) / 1.4, k = std::cos(w);
             run({(1 - a) / (1 + a), -2 * k / (1 + a), 1.0, -2 * k / (1 + a), (1 - a) / (1 + a)});
         }

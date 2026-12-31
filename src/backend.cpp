@@ -1,5 +1,6 @@
 #include "backend.h"
 
+#include "correction.h"
 #include "dsp.h"
 #include "engine.h"
 #include "rew.h"
@@ -458,7 +459,7 @@ QString Backend::timingText() const {
         return {};
     QStringList parts;
     if (m_timing.phase())
-        parts << tr("Lows, mids and highs lined up. Everything plays %1 ms later.").arg(kPhaseLatencyMs);
+        parts << tr("Lows, mids and highs lined up. Everything plays %1 ms later.").arg(phaseLatencyMs(m_timing));
     const double left = m_timing.leftDelayMs, right = m_timing.rightDelayMs;
     if (std::abs(left - right) >= 0.005)
         parts << (left > right ? tr("Left speaker held back %1 ms.") : tr("Right speaker held back %1 ms."))
@@ -505,6 +506,13 @@ QVariantList Backend::otherCurve(int points) const {
     for (int i = 0; m_split && i < points; ++i)
         values.append(responseDb(m_other, m_preamp, m_bypass, m_sampleRate,
                                  20.0 * std::pow(1000.0, double(i) / (points - 1))));
+    return values;
+}
+
+QVariantList Backend::change() const {
+    QVariantList values;
+    for (const double freq : responseGrid())
+        values.append(m_bypass ? 0.0 : responseDb(m_model.bands(), 0.0, false, m_sampleRate, freq));
     return values;
 }
 

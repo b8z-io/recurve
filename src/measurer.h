@@ -57,6 +57,9 @@ class Measurer : public QObject {
     // Correct each speaker by itself, or both alike.
     Q_PROPERTY(bool separate READ separate WRITE setSeparate NOTIFY targetChanged)
     Q_PROPERTY(QVariantMap result READ result NOTIFY resultChanged)
+    // The room without any correction, for whatever is playing: measured for
+    // "left", "right" and "both", and wanted. Empty before a measurement.
+    Q_PROPERTY(QVariantMap seat READ seat NOTIFY resultChanged)
     // The room's sizes, as roomToJson() has them, and what they explain.
     Q_PROPERTY(QVariantMap room READ room NOTIFY roomChanged)
     Q_PROPERTY(QVariantMap place READ place NOTIFY roomChanged)
@@ -119,6 +122,7 @@ public:
     // speaker up close, fft (see FineSpectrum), noise, decay, echoes, and late and lateAfter in ms with steady from 0
     // to 1. Beside curves: timing, what it does in words and numbers.
     QVariantMap result() const { return m_result; }
+    QVariantMap seat() const { return m_seat; }
     QVariantMap room() const { return roomToJson(m_room).toVariantMap(); }
     QVariantMap place() const { return m_place; }
     // The whole room as JSON text; whatever does not fit is pushed inside.
@@ -253,11 +257,13 @@ private:
         QVector<double> later;
         double from = 0.0, to = 0.0; // spread() at a typical position
         bool worth = false;
+        LateBass latest; // before
+        double latestAfter = 0.0; // the same note, lined up
     };
     Lined m_lined[2];
     Response m_checked[2];
     Lateness m_checkedLate[2];
-    QVariantMap m_result;
+    QVariantMap m_result, m_seat;
     Room m_room; // stays when starting over: walls do not move
     std::optional<Room> m_roomBefore; // opening a file
     QVariantMap m_place;
