@@ -56,6 +56,7 @@ private slots:
     void opensWithItsPanels();
     void keepsACorrectionAsANewPreset();
     void toneSlidersAreBands();
+    void toneSparesBandsSwitchedOff();
     void toneNeedsAFreeBand();
     void speakersCanDiffer();
     void reportsThePeak();
@@ -589,6 +590,24 @@ void WindowTests::speakersCanDiffer() {
     // A preset without a right side joins them.
     QVERIFY(backend.loadPreset("REW Harman 13 Sep"));
     QCOMPARE(backend.side(), QString("both"));
+}
+
+void WindowTests::toneSparesBandsSwitchedOff() {
+    Backend backend;
+    backend.resetFlat();
+    backend.setBand(0, "enabled", true);
+    backend.setBand(0, "freq", 40.0);
+    backend.setBand(0, "gain", 6.0);
+    const double own = backend.responseAt(40);
+    backend.setBand(0, "enabled", false);
+    backend.setBass(2.0);
+    QCOMPARE(backend.bass(), 2.0);
+    // Off, but not thrown away: it comes back as it was.
+    backend.setBand(0, "enabled", true);
+    QCOMPARE(backend.bass(), 2.0);
+    QVERIFY(own > 5.0);
+    QVERIFY(std::abs(backend.responseAt(40) - own - 2.0) < 0.3);
+    backend.setBass(0.0);
 }
 
 void WindowTests::toneNeedsAFreeBand() {

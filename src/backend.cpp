@@ -308,8 +308,14 @@ bool setToneIn(QVector<Band> &bands, const QVector<Band> &defaults, BandType typ
             bands[row] = defaults[row];
         return true;
     }
+    // An empty band first. One that is only switched off may be wanted again, so
+    // it goes last.
     for (int i = 0; row < 0 && i < bands.size(); ++i) {
-        if (bands[i].flat())
+        if (Band::qFuzzyZero(bands[i].gain))
+            row = i;
+    }
+    for (int i = 0; row < 0 && i < bands.size(); ++i) {
+        if (!bands[i].enabled)
             row = i;
     }
     if (row < 0)
