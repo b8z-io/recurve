@@ -21,6 +21,8 @@ ScrollView {
         measurer.setRoom(JSON.stringify(next))
     }
 
+    function agree(part) { change((r) => r.check = r.check.filter((c) => c !== part)) }
+
     component Size: ColumnLayout {
         id: size
         property string label
@@ -51,6 +53,33 @@ ScrollView {
             value: size.value
         }
     }
+    // What a file said, until someone who can see the room agrees.
+    component Unsure: RowLayout {
+        id: unsure
+        signal agreed()
+        spacing: 8
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("From the file. Correct it if it is wrong.")
+            color: "#F2CC8F"
+            font.pixelSize: 11
+        }
+        Button {
+            objectName: "agree"
+            text: qsTr("This is right")
+            font.pixelSize: 11
+            onClicked: unsure.agreed()
+        }
+    }
+    readonly property int unchecked: room.check.length + room.things.filter((t) => t.check).length
+    property string failure: ""
+    Connections {
+        target: measurer
+        function onRoomFileFailed(why) { root.failure = why }
+        function onRoomChanged() { root.failure = "" }
+    }
+
     component Heading: Label {
         color: root.ink
         font.pixelSize: 13
@@ -59,6 +88,7 @@ ScrollView {
     }
 
     ColumnLayout {
+        objectName: "roomForm"
         width: root.availableWidth - 12
         spacing: 6
 
@@ -69,7 +99,39 @@ ScrollView {
             color: root.faint
             font.pixelSize: 12
         }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+            Button {
+                text: qsTr("Open a room file…")
+                font.pixelSize: 11
+                onClicked: roomPicker.open(qsTr("Open a room file"))
+            }
+            Button {
+                text: qsTr("Save…")
+                font.pixelSize: 11
+                enabled: root.unchecked === 0
+                onClicked: roomPicker.save(qsTr("Save this room"), "room.json")
+            }
+            Button {
+                objectName: "undoRoom"
+                visible: measurer.canUndoRoom
+                flat: true
+                text: qsTr("Back to my room")
+                font.pixelSize: 11
+                onClicked: measurer.undoRoom()
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.failure !== ""
+            wrapMode: Text.WordWrap
+            text: root.failure
+            color: "#E07A5F"
+            font.pixelSize: 12
+        }
         Heading { text: qsTr("Room") }
+        Unsure { visible: root.room.check.indexOf("walls") >= 0; onAgreed: root.agree("walls") }
         RowLayout {
             spacing: 8
             Size { objectName: "roomWidth"; label: qsTr("Left to right"); value: root.room.width; onEdited: (v) => root.change((r) => r.width = v) }
@@ -84,6 +146,7 @@ ScrollView {
                 Layout.fillWidth: true
                 spacing: 4
                 Heading { text: spot.modelData[1] }
+                Unsure { visible: root.room.check.indexOf(spot.modelData[0]) >= 0; onAgreed: root.agree(spot.modelData[0]) }
                 RowLayout {
                     spacing: 8
                     Repeater {
@@ -138,6 +201,7 @@ ScrollView {
                         onClicked: root.change((r) => r.things.splice(entry.index, 1))
                     }
                 }
+                Unsure { visible: entry.thing.check === true; onAgreed: entry.set((t) => t.check = false) }
                 RowLayout {
                     spacing: 12
                     Choice {
@@ -221,7 +285,9 @@ ScrollView {
             objectName: "useRoom"
             Layout.fillWidth: true
             highlighted: true
-            text: root.room.use ? qsTr("Show the findings") : qsTr("This is my room")
+            enabled: root.unchecked === 0
+            text: root.unchecked > 0 ? qsTr("Still to check: %1").arg(root.unchecked)
+                  : root.room.use ? qsTr("Show the findings") : qsTr("This is my room")
             onClicked: {
                 root.change((r) => r.use = true)
                 root.used()

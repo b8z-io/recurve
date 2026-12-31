@@ -25,6 +25,7 @@ struct Thing {
     Point corner; // the lowest numbers of it
     Point size{0.5, 0.5, 0.5}; // left to right, front to back, up
     bool soft = false; // soaks up most of the treble instead of returning it
+    bool check = false; // came from a file, and nobody has said yet that it is right
 };
 
 struct Room {
@@ -33,9 +34,16 @@ struct Room {
     Point speaker[2] = {{1.0, 0.6, 1.0}, {3.0, 0.6, 1.0}};
     Point seat{2.0, 3.0, 1.1};
     QVector<Thing> things;
+    QStringList check; // as Thing::check: "walls", "left", "right" and "seat"
+    int unchecked() const; // of the walls, places and things; a room is not used before it is 0
 };
 QJsonObject roomToJson(const Room &room);
 Room roomFromJson(const QJsonObject &object); // everything held inside the walls
+
+// A room as a file, for another computer or from a scan; docs/measuring.md has the format.
+// Everything read has still to be checked. An empty `error` means that it worked.
+QByteArray roomToFile(const Room &room);
+Room roomFromFile(const QByteArray &bytes, QString *error);
 
 // A way from a speaker to the seat by one or two surfaces.
 struct Path {

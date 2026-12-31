@@ -506,6 +506,25 @@ void CorrectionTests::keepsARoomInsideItsWalls() {
     QVERIFY(old.things[1].size.y == 0.0 && old.things[1].size.z == 0.36);
     QVERIFY(old.things[2].size.x == 0.0 && old.things[2].size.y > 0.0 && old.things[2].size.z > 0.0);
     QVERIFY(Room().things.isEmpty()); // a room starts empty
+    // A file: everything in it has to be agreed to before the room counts.
+    room.use = true;
+    QString error;
+    Room read = roomFromFile(roomToFile(room), &error);
+    QVERIFY(error.isEmpty() && !read.use);
+    QCOMPARE(read.unchecked(), 6); // walls, two speakers, seat, two things
+    QVERIFY(!roomToFile(room).contains("check") && !roomToFile(room).contains("use"));
+    read.use = true;
+    QVERIFY(!roomFromJson(roomToJson(read)).use);
+    QCOMPARE(roomFromJson(roomToJson(read)).unchecked(), 6);
+    read.check.clear();
+    for (Thing &thing : read.things)
+        thing.check = false;
+    QVERIFY(roomFromJson(roomToJson(read)).use);
+    QCOMPARE(roomToFile(read), roomToFile(roomFromJson(roomToJson(room))));
+    for (const char *bad : {"", "[]", "Filter 1: ON PK", R"({"width": 3, "length": 4})", R"({"recurve_room": 2, "width": 3, "length": 4, "height": 2})"}) {
+        roomFromFile(bad, &error);
+        QVERIFY2(!error.isEmpty(), bad);
+    }
     // Nonsense is a room like any other.
     QVERIFY(!roomFromJson({{"width", -4}, {"seat", "here"}, {"things", 3}}).use);
     QVERIFY(!soundPaths(roomFromJson({{"width", 0}, {"length", 1e9}}), true).isEmpty());

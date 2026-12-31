@@ -161,6 +161,22 @@ once more. That takes **Start over**, so use the correction first: it stays as a
 preset. If the echo is weaker, that was the place. A name comes from distance and loudness alone, and something you did not enter can be
 just as far away.
 
+**Room files.** **Save…** writes the room to a file, and **Open a room file…** reads
+one, from another computer or from a scan. Nothing in a file is believed at once: go
+through the walls, speakers, seat and things, correct what is wrong, and press **This is
+right** on each. Until you have, Recurve does not use the room. **Back to my room**
+returns the one you had.
+
+```json
+{"recurve_room": 1, "width": 3.4, "length": 4.3, "height": 2.4,
+ "left": [0.75, 0.5, 1.0], "right": [2.6, 0.55, 1.0], "seat": [1.7, 2.6, 1.15],
+ "things": [{"name": "coffee table", "corner": [1.1, 1.3, 0.42], "size": [1.2, 0.6, 0], "soft": false}]}
+```
+
+Metres, facing the speakers: from the left wall, from the front wall, from the floor.
+`corner` is a thing's lowest numbers and `size` its extent the same way, with one 0 for a
+flat panel. Only the three sizes of the room are required.
+
 The room is taken to be a box. Sloping ceilings, alcoves and open doors are not in
 it. It only explains; the correction still comes from the microphone.
 

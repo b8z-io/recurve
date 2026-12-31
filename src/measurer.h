@@ -8,6 +8,8 @@
 #include "sweep.h"
 #include "timing.h"
 
+#include <optional>
+
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -58,6 +60,7 @@ class Measurer : public QObject {
     // The room's sizes, as roomToJson() has them, and what they explain.
     Q_PROPERTY(QVariantMap room READ room NOTIFY roomChanged)
     Q_PROPERTY(QVariantMap place READ place NOTIFY roomChanged)
+    Q_PROPERTY(bool canUndoRoom READ canUndoRoom NOTIFY roomChanged)
 
 public:
     // Tests pass their own file; empty means the user's.
@@ -120,6 +123,11 @@ public:
     QVariantMap place() const { return m_place; }
     // The whole room as JSON text; whatever does not fit is pushed inside.
     Q_INVOKABLE void setRoom(const QString &json);
+    // A room file; the room before it can be had back until this one is in use.
+    Q_INVOKABLE void openRoom(const QUrl &file);
+    Q_INVOKABLE void saveRoom(const QUrl &file);
+    Q_INVOKABLE void undoRoom();
+    bool canUndoRoom() const { return m_roomBefore.has_value(); }
     const Correction &correction() const { return m_correction; }
     const Correction &rightCorrection() const { return m_right; }
     const Timing &correctionTiming() const { return m_timing; }
@@ -169,6 +177,7 @@ signals:
     void targetChanged();
     void resultChanged();
     void roomChanged();
+    void roomFileFailed(const QString &why);
     void ready(const QString &name, const QVector<Band> &bands, const QVector<Band> &right,
                double preamp, const Timing &timing);
 
@@ -250,5 +259,6 @@ private:
     Lateness m_checkedLate[2];
     QVariantMap m_result;
     Room m_room; // stays when starting over: walls do not move
+    std::optional<Room> m_roomBefore; // opening a file
     QVariantMap m_place;
 };

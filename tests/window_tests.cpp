@@ -30,6 +30,18 @@ static QQuickItem *find(QQuickItem *in, const QString &name) {
     return nullptr;
 }
 
+static QQuickItem *findShown(QQuickItem *in, const QString &name) {
+    if (!in->isVisible())
+        return nullptr;
+    if (in->objectName() == name)
+        return in;
+    for (QQuickItem *child : in->childItems()) {
+        if (QQuickItem *found = findShown(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
 class WindowTests : public QObject {
     Q_OBJECT
 
@@ -52,7 +64,7 @@ void WindowTests::opensWithItsPanels() {
     // Port 1: nothing answers there, whatever REW is doing on this machine.
     RewSession rew(nullptr, 1);
     Measurer measurer;
-    FilePicker calibrationPicker;
+    FilePicker calibrationPicker, roomPicker;
 
     QQmlApplicationEngine engine;
     QStringList warnings;
@@ -67,6 +79,7 @@ void WindowTests::opensWithItsPanels() {
     engine.rootContext()->setContextProperty("rew", &rew);
     engine.rootContext()->setContextProperty("measurer", &measurer);
     engine.rootContext()->setContextProperty("calibrationPicker", &calibrationPicker);
+    engine.rootContext()->setContextProperty("roomPicker", &roomPicker);
     engine.load(QUrl("qrc:/Main.qml"));
     QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
 
@@ -219,6 +232,36 @@ void WindowTests::explainsWhatItHeard() {
                          {"name": "sofa", "corner": [0.7, 2.3, 0], "size": [2, 0.9, 0.8], "soft": true},
                          {"name": "cabinet", "corner": [1.1, 0, 0], "size": [1.1, 0.4, 0.5]}]})");
     shot("room-numbers-own");
+    // The same room through a file: nothing counts until each part is agreed to.
+    {
+        const QVariantMap mine = measurer.room();
+        QTemporaryDir folder;
+        const QUrl file = QUrl::fromLocalFile(folder.filePath("room.json"));
+        measurer.saveRoom(file);
+        measurer.openRoom(QUrl::fromLocalFile(folder.filePath("missing.json")));
+        QVERIFY(!numbers->property("failure").toString().isEmpty() && !measurer.canUndoRoom());
+        measurer.openRoom(file);
+        QVERIFY(numbers->property("failure").toString().isEmpty());
+        QCOMPARE(numbers->property("unchecked").toInt(), 7);
+        QVERIFY(!numbers->findChild<QObject *>("useRoom")->property("enabled").toBool());
+        shot("room-file");
+        const QQuickItem *form = findShown(qobject_cast<QQuickItem *>(numbers), "roomForm");
+        QVERIFY(form);
+        for (const QQuickItem *row : form->childItems())
+            QVERIFY(!row->isVisible() || row->x() + row->width() <= form->width() + 1); // nothing runs off the side
+        measurer.undoRoom();
+        QCOMPARE(measurer.room(), mine);
+        measurer.openRoom(file);
+        for (int left = 7; left > 0; --left) {
+            QCOMPARE(numbers->property("unchecked").toInt(), left);
+            QQuickItem *agree = findShown(qobject_cast<QQuickItem *>(numbers), "agree");
+            QVERIFY(agree);
+            QMetaObject::invokeMethod(agree, "clicked");
+        }
+        QVERIFY(!findShown(qobject_cast<QQuickItem *>(numbers), "agree"));
+        QCOMPARE(measurer.room(), mine);
+        QVERIFY(numbers->findChild<QObject *>("useRoom")->property("enabled").toBool());
+    }
     QMetaObject::invokeMethod(numbers->findChild<QObject *>("useRoom"), "clicked");
     QVERIFY(!numbers->property("visible").toBool());
     QVERIFY(measurer.room().value("use").toBool());

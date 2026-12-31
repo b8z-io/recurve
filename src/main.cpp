@@ -29,7 +29,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("recurve");
-    app.setApplicationVersion("0.9.0");
+    app.setApplicationVersion("0.10.0");
 
     // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -69,10 +69,16 @@ int main(int argc, char *argv[]) {
     QObject::connect(&rew, &RewSession::failed, &backend, &Backend::note);
     QObject::connect(&calibrationPicker, &FilePicker::picked, &measurer, &Measurer::loadCalibration);
     QObject::connect(&calibrationPicker, &FilePicker::failed, &backend, &Backend::note);
+    FilePicker roomPicker;
+    QObject::connect(&roomPicker, &FilePicker::picked, &measurer, &Measurer::openRoom);
+    QObject::connect(&roomPicker, &FilePicker::placed, &measurer, &Measurer::saveRoom);
+    // Beside the buttons, not in the window behind them.
+    QObject::connect(&roomPicker, &FilePicker::failed, &measurer, &Measurer::roomFileFailed);
     QObject::connect(&measurer, &Measurer::ready, &backend, &Backend::adoptCorrection);
     engine.rootContext()->setContextProperty("rew", &rew);
     engine.rootContext()->setContextProperty("measurer", &measurer);
     engine.rootContext()->setContextProperty("calibrationPicker", &calibrationPicker);
+    engine.rootContext()->setContextProperty("roomPicker", &roomPicker);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

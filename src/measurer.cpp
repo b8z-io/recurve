@@ -864,8 +864,45 @@ void Measurer::workOutPlace() {
 
 void Measurer::setRoom(const QString &json) {
     m_room = roomFromJson(QJsonDocument::fromJson(json.toUtf8()).object());
+    if (m_room.use)
+        m_roomBefore.reset();
     workOutPlace();
     m_saveSoon.start();
+}
+
+void Measurer::openRoom(const QUrl &url) {
+    QFile file(url.toLocalFile());
+    QString error;
+    Room room;
+    if (!file.open(QIODevice::ReadOnly))
+        error = tr("The room file cannot be read: %1").arg(file.errorString());
+    else
+        room = roomFromFile(file.read(1 << 20), &error);
+    if (!error.isEmpty()) {
+        emit roomFileFailed(error);
+        return;
+    }
+    // Two files in a row: the user's own room is still the one from before the first.
+    if (!m_roomBefore)
+        m_roomBefore = m_room;
+    m_room = room;
+    workOutPlace();
+    m_saveSoon.start();
+}
+
+void Measurer::undoRoom() {
+    if (!m_roomBefore)
+        return;
+    m_room = *m_roomBefore;
+    m_roomBefore.reset();
+    workOutPlace();
+    m_saveSoon.start();
+}
+
+void Measurer::saveRoom(const QUrl &url) {
+    QSaveFile file(url.toLocalFile());
+    if (!file.open(QIODevice::WriteOnly) || file.write(roomToFile(m_room)) < 0 || !file.commit())
+        emit roomFileFailed(tr("The room could not be saved: %1").arg(file.errorString()));
 }
 
 void Measurer::apply() {

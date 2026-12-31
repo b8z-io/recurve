@@ -1,5 +1,6 @@
 #include "room.h"
 
+#include <QJsonDocument>
 #include <QCoreApplication>
 #include <QJsonArray>
 
@@ -136,10 +137,50 @@ QJsonObject roomToJson(const Room &room) {
     QJsonArray things;
     for (const Thing &thing : room.things)
         things.append(QJsonObject{{"name", thing.name}, {"corner", point(thing.corner)}, {"size", point(thing.size)},
-                                  {"soft", thing.soft}});
+                                  {"soft", thing.soft}, {"check", thing.check}});
     return {{"use", room.use}, {"width", room.width}, {"length", room.length}, {"height", room.height},
             {"left", point(room.speaker[0])}, {"right", point(room.speaker[1])}, {"seat", point(room.seat)},
-            {"things", things}};
+            {"things", things}, {"check", QJsonArray::fromStringList(room.check)}};
+}
+
+int Room::unchecked() const {
+    return int(check.size() + std::count_if(things.begin(), things.end(), [](const Thing &thing) { return thing.check; }));
+}
+
+QByteArray roomToFile(const Room &room) {
+    QJsonObject object = roomToJson(room);
+    object.remove("use");
+    object.remove("check");
+    QJsonArray things = object.value("things").toArray();
+    for (QJsonValueRef value : things) {
+        QJsonObject thing = value.toObject();
+        thing.remove("check");
+        value = thing;
+    }
+    object.insert("things", things);
+    object.insert("recurve_room", 1);
+    return QJsonDocument(object).toJson();
+}
+
+Room roomFromFile(const QByteArray &bytes, QString *error) {
+    const QJsonObject object = QJsonDocument::fromJson(bytes).object();
+    if (object.value("recurve_room").toInt(1) > 1) {
+        *error = tr("That room file was made by a newer Recurve.");
+        return {};
+    }
+    for (const char *size : {"width", "length", "height"}) {
+        if (object.value(size).toDouble() <= 0.0) {
+            *error = tr("That is not a room file: it needs a width, a length and a height in metres.");
+            return {};
+        }
+    }
+    error->clear();
+    Room room = roomFromJson(object);
+    room.use = false;
+    room.check = QStringList{"walls", "left", "right", "seat"};
+    for (Thing &thing : room.things)
+        thing.check = true;
+    return room;
 }
 
 Room roomFromJson(const QJsonObject &object) {
@@ -167,6 +208,7 @@ Room roomFromJson(const QJsonObject &object) {
         if (thing.name.isEmpty())
             thing.name = tr("something");
         thing.soft = one.value("soft").toBool();
+        thing.check = one.value("check").toBool();
         const QJsonArray corner = one.value("corner").toArray(), size = one.value("size").toArray();
         thing.corner = {corner.at(0).toDouble(0.5), corner.at(1).toDouble(0.5), corner.at(2).toDouble()};
         thing.size = {size.at(0).toDouble(0.5), size.at(1).toDouble(0.5), size.at(2).toDouble(0.5)};
@@ -187,6 +229,11 @@ Room roomFromJson(const QJsonObject &object) {
         }
         room.things.append(thing);
     }
+    for (const char *part : {"walls", "left", "right", "seat"}) {
+        if (object.value("check").toArray().contains(QString(part)))
+            room.check.append(part);
+    }
+    room.use = room.use && room.unchecked() == 0;
     return room;
 }
 

@@ -70,6 +70,16 @@ QVariant chooserFilters() {
 FilePicker::FilePicker(QObject *parent) : QObject(parent) {}
 
 void FilePicker::open(const QString &title) {
+    m_saving = false;
+    ask("OpenFile", title.isEmpty() ? tr("Import REW filters") : title, {{"multiple", false}, {"filters", chooserFilters()}});
+}
+
+void FilePicker::save(const QString &title, const QString &name) {
+    m_saving = true;
+    ask("SaveFile", title, {{"current_name", name}});
+}
+
+void FilePicker::ask(const char *method, const QString &title, QVariantMap options) {
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         emit failed(tr("No session bus, so the file chooser cannot open."));
@@ -84,12 +94,7 @@ void FilePicker::open(const QString &title) {
         return;
     }
 
-    QVariantMap options;
-    options.insert("multiple", false);
-    options.insert("filters", chooserFilters());
-
-    const QDBusMessage reply = portal.call(QStringLiteral("OpenFile"), QString(),
-                                           title.isEmpty() ? tr("Import REW filters") : title, options);
+    const QDBusMessage reply = portal.call(QString(method), QString(), title, options);
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
         emit failed(tr("The file chooser did not open: %1").arg(reply.errorMessage()));
         return;
@@ -129,5 +134,8 @@ void FilePicker::onResponse(uint response, const QVariantMap &results) {
         emit failed(tr("No file was chosen."));
         return;
     }
-    emit picked(QUrl(uris.first()));
+    if (m_saving)
+        emit placed(QUrl(uris.first()));
+    else
+        emit picked(QUrl(uris.first()));
 }
