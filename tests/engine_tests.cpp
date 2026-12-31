@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 
+#include "analyser.h"
 #include "backend.h"
 #include "dsp.h"
 #include "engine.h"
@@ -69,6 +70,7 @@ private slots:
     void anOldEngineStillPlaysAndAsksForARestart();
     void theServicePlaysWhatTheWindowSaved();
     void linesUpTheSpeakers();
+    void barsShowWhatLeavesTheEngine();
 
 private:
     bool start(const QByteArray &modules) {
@@ -180,6 +182,31 @@ void EngineTests::theServicePlaysWhatTheWindowSaved() {
     Backend again;
     QCOMPARE(again.preamp(), kPreamp);
     QCOMPARE(again.side(), QString("left"));
+}
+
+// Two equal notes go in and one of them is cut, so the bars must differ by it.
+void EngineTests::barsShowWhatLeavesTheEngine() {
+    if (!start(listening()))
+        QSKIP("Needs pipewire and wireplumber");
+    Backend backend;
+    QTRY_VERIFY_WITH_TIMEOUT(backend.engineLive(), 5000);
+    backend.adoptCorrection("Cut", {peak(500, -15, 1)}, {}, 0);
+    Analyser analyser;
+    analyser.setRunning(true);
+    QTest::qWait(500);
+    QVERIFY(!analyser.playing()); // nothing is, and it says so
+    QVector<float> notes(4 * 48000);
+    for (int i = 0; i < notes.size(); ++i)
+        notes[i] = float(0.1 * (std::sin(2 * M_PI * 500 * i / 48000.0) + std::sin(2 * M_PI * 4000 * i / 48000.0)));
+    SweepRecorder player;
+    QVERIFY(player.start({"recurve.sink", "recurve.out", SweepRecorder::Channel::Both, 48000, notes}));
+    QTRY_VERIFY_WITH_TIMEOUT(analyser.playing(), 5000);
+    QTest::qWait(1200);
+    const double apart = (analyser.levels()[23] - analyser.levels()[14]) * 48;
+    qInfo("the cut note is %.1f dB lower", apart);
+    QVERIFY(std::abs(apart - 15) < 1.5);
+    player.cancel();
+    QTRY_VERIFY(!analyser.playing());
 }
 
 // Loaded into the running engine, and out of it again. The microphone here

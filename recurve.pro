@@ -6,6 +6,7 @@ TARGET = recurve
 TEMPLATE = app
 
 HEADERS += \
+    $$PWD/src/analyser.h \
     $$PWD/src/analysis.h \
     $$PWD/src/backend.h \
     $$PWD/src/band.h \
@@ -29,6 +30,7 @@ HEADERS += \
 
 SOURCES += \
     $$PWD/src/main.cpp \
+    $$PWD/src/analyser.cpp \
     $$PWD/src/analysis.cpp \
     $$PWD/src/backend.cpp \
     $$PWD/src/correction.cpp \

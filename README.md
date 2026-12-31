@@ -38,6 +38,8 @@ glitches while you drag a value.
   boosts do not clip before they reach your DAC.
 - **Bass and treble sliders** on top of the correction, and a peak readout that
   warns when the curve could clip.
+- **Live bars**: press `L` to watch the music in 31 third-octave bars, like an
+  old graphic equaliser. It only listens, and only while it is on screen.
 - **Live curve**: the window draws the same RBJ magnitude response the filters
   run, with a handle on every audible band.
 - **Presets** you can name, rename and delete, as plain JSON in

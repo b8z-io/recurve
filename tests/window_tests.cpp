@@ -10,8 +10,14 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QStandardPaths>
+#include <QQuickView>
 #include <QtTest>
 
+#include <cmath>
+
+#include <algorithm>
+
+#include "analyser.h"
 #include "backend.h"
 #include "filepicker.h"
 #include "measurer.h"
@@ -49,12 +55,33 @@ static QQuickItem *findShown(QQuickItem *in, const QString &name) {
     return nullptr;
 }
 
+// Plays whatever it is told to, and counts how often it was opened.
+struct PretendTap : Analyser::Tap {
+    static inline int opened = 0;
+    static inline PretendTap *latest = nullptr;
+    void open() override { ++opened; latest = this; }
+    ~PretendTap() override { if (latest == this) latest = nullptr; }
+    static std::unique_ptr<Analyser::Tap> make() { return std::make_unique<PretendTap>(); }
+
+    void play(const std::vector<double> &notes, double loud, int frames = Analyser::kLong) {
+        for (int i = 0; i < frames; ++i, ++at) {
+            double value = 0.0;
+            for (const double hz : notes)
+                value += loud * std::sin(2.0 * M_PI * hz * at / 48000.0);
+            hear(float(value), float(value));
+        }
+    }
+    qint64 at = 0;
+};
+
 class WindowTests : public QObject {
     Q_OBJECT
 
 private slots:
     void opensWithItsPanels();
     void keepsACorrectionAsANewPreset();
+    void barsShowTheRightNotes();
+    void barsFollowTheMusic();
     void toneSlidersAreBands();
     void toneSparesBandsSwitchedOff();
     void toneNeedsAFreeBand();
@@ -68,6 +95,7 @@ private slots:
 void WindowTests::opensWithItsPanels() {
     Translator translator;
     Theme theme;
+    Analyser analyser(nullptr, {}, PretendTap::make);
     Backend backend;
     FilePicker picker;
     // Port 1: nothing answers there, whatever REW is doing on this machine.
@@ -83,6 +111,7 @@ void WindowTests::opensWithItsPanels() {
     });
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("analyser", &analyser);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("picker", &picker);
     engine.rootContext()->setContextProperty("rew", &rew);
@@ -150,6 +179,7 @@ void WindowTests::opensWithItsPanels() {
 void WindowTests::explainsWhatItHeard() {
     Translator translator;
     Theme theme;
+    Analyser analyser(nullptr, {}, PretendTap::make);
     Backend backend;
     FilePicker picker, calibrationPicker;
     RewSession rew(nullptr, 1);
@@ -171,6 +201,7 @@ void WindowTests::explainsWhatItHeard() {
     const auto give = [&](const char *name, QObject *object) { engine.rootContext()->setContextProperty(name, object); };
     give("translator", &translator);
     give("theme", &theme);
+    give("analyser", &analyser);
     give("backend", &backend);
     give("picker", &picker);
     give("rew", &rew);
@@ -421,6 +452,7 @@ void WindowTests::keepsACorrectionAsANewPreset() {
 void WindowTests::presetsAreRenamedAndDeleted() {
     Translator translator;
     Theme theme;
+    Analyser analyser(nullptr, {}, PretendTap::make);
     Backend backend;
     FilePicker picker, calibrationPicker, roomPicker;
     RewSession rew(nullptr, 1);
@@ -448,6 +480,7 @@ void WindowTests::presetsAreRenamedAndDeleted() {
     const auto give = [&](const char *name, QObject *object) { engine.rootContext()->setContextProperty(name, object); };
     give("translator", &translator);
     give("theme", &theme);
+    give("analyser", &analyser);
     give("backend", &backend);
     give("picker", &picker);
     give("rew", &rew);
@@ -508,6 +541,73 @@ void WindowTests::presetsAreRenamedAndDeleted() {
     QCOMPARE(backend.presetName(), QString("OLD one"));
     QCOMPARE(backend.treble(), 2.0);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+}
+
+void WindowTests::barsShowTheRightNotes() {
+    const QList<qreal> notes = Analyser::notes();
+    QCOMPARE(notes.size(), qsizetype(Analyser::kBars));
+    // A note in the middle of a bar, at full scale, reads 0 dB there and
+    // nowhere more. In one channel only, half the power.
+    for (const int bar : {4, 9, 12, 13, 17, 24, 29}) {
+        std::vector<float> sound(Analyser::kLong), none(Analyser::kLong);
+        for (size_t i = 0; i < sound.size(); ++i)
+            sound[i] = float(std::sin(2.0 * M_PI * notes[bar] * double(i) / 48000.0));
+        const std::vector<double> both = Analyser::measure(sound, sound, 48000);
+        const std::vector<double> one = Analyser::measure(sound, none, 48000);
+        const auto top = std::max_element(both.begin(), both.end()) - both.begin();
+        QCOMPARE(int(top), bar);
+        QVERIFY2(std::abs(both[size_t(bar)]) < 1.6, qPrintable(QString("%1: %2").arg(bar).arg(both[size_t(bar)])));
+        QVERIFY(std::abs(both[size_t(bar)] - one[size_t(bar)] - 3.01) < 0.1);
+    }
+}
+
+void WindowTests::barsFollowTheMusic() {
+    QTemporaryDir folder;
+    const QString file = folder.filePath("window.ini");
+    {
+        Analyser analyser(nullptr, file, PretendTap::make);
+        QVERIFY(!analyser.shown());
+        PretendTap::opened = 0;
+        analyser.setShown(true);
+        QCOMPARE(PretendTap::opened, 0); // shown is not yet listening
+        analyser.setRunning(true);
+        QTRY_VERIFY(PretendTap::latest);
+        QVERIFY(!analyser.playing());
+        PretendTap::latest->play({1000.0}, 0.3);
+        QTRY_VERIFY(analyser.playing());
+        QVERIFY(analyser.levels()[17] > 0.5);
+        QVERIFY(analyser.levels()[5] < 0.1);
+        // The music stops: the bars fall and the lights that mark the peaks
+        // stay up a little longer.
+        QTRY_VERIFY(!analyser.playing());
+        QTRY_VERIFY(analyser.peaks()[17] > analyser.levels()[17] + 0.2);
+        QTRY_VERIFY(analyser.levels()[17] < 0.01);
+        // The output went away: it is opened again by itself.
+        PretendTap::latest->failed.store(true);
+        QTRY_COMPARE(PretendTap::opened, 2);
+        analyser.setRunning(false);
+        QVERIFY(!PretendTap::latest); // nothing listens any more
+    }
+    QVERIFY(Analyser(nullptr, file, PretendTap::make).shown());
+
+    Theme theme;
+    Analyser analyser(nullptr, {}, PretendTap::make);
+    QQuickView view;
+    view.rootContext()->setContextProperty("analyser", &analyser);
+    view.rootContext()->setContextProperty("theme", &theme);
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(1000, 230);
+    view.setSource(QUrl("qrc:/Bars.qml"));
+    QVERIFY(view.errors().isEmpty());
+    view.show();
+    analyser.setRunning(true);
+    QTRY_VERIFY(PretendTap::latest);
+    PretendTap::latest->play({50.0, 80.0, 100.0, 200.0, 400.0, 1000.0, 3150.0, 8000.0}, 0.05);
+    QTRY_VERIFY(analyser.playing());
+    const QImage lit = view.grabWindow();
+    QCOMPARE(lit.isNull(), false);
+    if (const QString shots = qEnvironmentVariable("RECURVE_SHOTS"); !shots.isEmpty())
+        lit.save(shots + "/bars.png");
 }
 
 void WindowTests::toneSlidersAreBands() {

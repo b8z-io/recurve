@@ -31,6 +31,7 @@ ApplicationWindow {
     Shortcut { sequence: "W"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: rewPopup.open() }
     Shortcut { sequence: "M"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: measurePopup.open() }
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; onActivated: presetsPopup.open() }
+    Shortcut { sequence: "L"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: analyser.shown = !analyser.shown }
     Shortcut { sequence: "R"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.resetFlat() }
     Shortcut { sequence: "E"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.startEngine() }
     Shortcut { sequence: "D"; enabled: !measurePopup.visible; context: Qt.ApplicationShortcut; onActivated: backend.makeDefault() }
@@ -149,11 +150,48 @@ ApplicationWindow {
         Item {
             id: curveArea
             Layout.fillWidth: true
-            Layout.preferredHeight: 252
+            Layout.preferredHeight: 280
+
+            RowLayout {
+                id: graphBar
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                anchors { leftMargin: 16; rightMargin: 16; topMargin: 8 }
+                height: 28
+                spacing: 12
+
+                Choice {
+                    objectName: "graphChoice"
+                    options: [["curve", qsTr("Correction")], ["live", qsTr("Live")]]
+                    chosen: analyser.shown ? "live" : "curve"
+                    onPicked: (key) => analyser.shown = key === "live"
+                }
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: win.dim
+                    font.pixelSize: 11
+                    text: !analyser.shown ? qsTr("What Recurve does to the sound, not what you hear. A cut here tames a boom in the room.")
+                        : Qt.platform.os === "linux" ? qsTr("The music on its way to your speakers, after the correction. The room is not in it.")
+                                                     : qsTr("The music Windows is playing. The room is not in it.")
+                }
+            }
+
+            // Listens only while it can be seen, and never during a sweep.
+            Binding {
+                target: analyser
+                property: "running"
+                value: analyser.shown && backend.engineLive && !measurePopup.visible
+                       && win.visible && win.visibility !== Window.Minimized
+            }
 
             Curve {
-                anchors.fill: parent
-                anchors.margins: 12
+                visible: !analyser.shown
+                anchors { fill: parent; margins: 12; topMargin: 38 }
+            }
+            Bars {
+                objectName: "bars"
+                visible: analyser.shown
+                anchors { fill: parent; margins: 12; topMargin: 38 }
             }
 
             Rectangle {
@@ -571,6 +609,7 @@ ApplicationWindow {
                         [qsTr("I"), qsTr("Import REW filters")],
                         [qsTr("W"), qsTr("Take filters from a running REW")],
                         [qsTr("Ctrl+S"), qsTr("Presets: save, rename and delete")],
+                        [qsTr("L"), qsTr("Show the music live, or the correction")],
                         [qsTr("R"), qsTr("Reset flat")],
                         [qsTr("E"), qsTr("Set up the audio engine")],
                         [qsTr("D"), qsTr("Make Recurve the default output")],

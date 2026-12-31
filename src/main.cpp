@@ -6,9 +6,11 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 
+#include "analyser.h"
 #include "backend.h"
 #include "engine.h"
 #include "filepicker.h"
@@ -29,7 +31,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("recurve");
-    app.setApplicationVersion("0.12.2");
+    app.setApplicationVersion("0.13.0");
 
     // Matches the window to recurve.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -60,6 +62,8 @@ int main(int argc, char *argv[]) {
     Measurer measurer;
     measurer.setCanTime(AudioEngine::alignsTime());
     FilePicker calibrationPicker;
+    Analyser analyser(nullptr, QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+                                   + "/window.ini");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -81,6 +85,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("roomPicker", &roomPicker);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("analyser", &analyser);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("picker", &picker);
     engine.load(QUrl("qrc:/Main.qml"));
