@@ -156,6 +156,10 @@ What you get:
 
 The same reasons appear under Fit and Timing.
 
+**Plan** shows the room from above and from the side. **3D** shows it as a box to look
+into: drag to turn it, scroll to come closer. Point at an echo in the list to light up its
+way through the room, or at a boom to see on the walls where that note is loud.
+
 **Before you buy a panel,** hang a thick blanket or lean a cushion at the spot and measure
 once more. That takes **Start over**, so use the correction first: it stays as a
 preset. If the echo is weaker, that was the place. A name comes from distance and loudness alone, and something you did not enter can be

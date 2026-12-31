@@ -40,6 +40,7 @@ Popup {
     })
     readonly property var place: measurer.place[side] || ({})
     readonly property bool numbers: typing || !roomKnown
+    property bool solid: false // the Room view in three dimensions
     property bool typing: false // the Room view's numbers instead of what they explain
     readonly property bool roomKnown: measurer.room.use === true
     // What the room adds to a boom or a dip of the fit, by its letter.
@@ -159,6 +160,12 @@ Popup {
             }
             Choice {
                 visible: popup.view === "room"
+                options: [["plan", qsTr("Plan")], ["solid", qsTr("3D")]]
+                chosen: popup.solid ? "solid" : "plan"
+                onPicked: (key) => popup.solid = key === "solid"
+            }
+            Choice {
+                visible: popup.view === "room"
                 options: [["found", qsTr("Findings")], ["numbers", qsTr("Measurements")]]
                 chosen: popup.numbers ? "numbers" : "found"
                 onPicked: (key) => popup.typing = key === "numbers"
@@ -183,13 +190,22 @@ Popup {
             RoomPlan {
                 id: plan
                 objectName: "roomPlan"
-                visible: popup.view === "room"
+                visible: popup.view === "room" && !popup.solid
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 movable: popup.numbers
                 rightSide: popup.side === "right"
                 path: (popup.rows[popup.chosen] || [])[4] === undefined ? -1 : popup.rows[popup.chosen][4]
                 mode: (popup.rows[popup.chosen] || [])[5] || []
+            }
+            RoomSpace {
+                objectName: "roomSpace"
+                visible: popup.view === "room" && popup.solid
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                rightSide: plan.rightSide
+                path: plan.path
+                mode: plan.mode
             }
             RoomNumbers {
                 objectName: "roomNumbers"

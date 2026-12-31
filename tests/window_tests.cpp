@@ -271,6 +271,50 @@ void WindowTests::explainsWhatItHeard() {
         explain->setProperty("chosen", i);
         shot(QString("room-%1").arg(i));
     }
+    // The same in three dimensions.
+    explain->setProperty("chosen", -1);
+    QQuickItem *solid = find(window->contentItem(), "choice-solid");
+    QVERIFY(solid);
+    QMetaObject::invokeMethod(solid, "clicked");
+    auto *space = qobject_cast<QQuickItem *>(explain->findChild<QObject *>("roomSpace"));
+    QVERIFY(space);
+    QTRY_VERIFY(space->isVisible() && space->width() > 300);
+    const auto at = [&](double x, double y, double z) {
+        QVariant spot;
+        QMetaObject::invokeMethod(space, "project", Q_RETURN_ARG(QVariant, spot), Q_ARG(QVariant, QVariantList({x, y, z})));
+        return spot.toList();
+    };
+    // Facing the speakers: left is left, up is up, and the seat is nearer than the front wall.
+    space->setProperty("turn", 0.0);
+    QVERIFY(at(0.75, 0.5, 1)[0].toDouble() < at(2.6, 0.5, 1)[0].toDouble());
+    QVERIFY(at(1, 1, 2)[1].toDouble() < at(1, 1, 0)[1].toDouble());
+    QVERIFY(at(1, 2.6, 1)[2].toDouble() > at(1, 0, 1)[2].toDouble());
+    // However it is turned, no corner leaves the view.
+    for (double turn = -3; turn <= 3; turn += 0.5) {
+        for (double tilt : {-0.2, 0.3, 0.9, 1.57}) {
+            space->setProperty("turn", turn);
+            space->setProperty("tilt", tilt);
+            for (int corner = 0; corner < 8; ++corner) {
+                const QVariantList p = at(corner & 1 ? 3.4 : 0, corner & 2 ? 4.3 : 0, corner & 4 ? 2.4 : 0);
+                QVERIFY(p[0].toDouble() >= 0 && p[0].toDouble() <= space->width());
+                QVERIFY(p[1].toDouble() >= 0 && p[1].toDouble() <= space->height());
+            }
+        }
+    }
+    QMetaObject::invokeMethod(space, "startOver");
+    shot("space");
+    for (int i : {1, 2, 5, 6}) {
+        explain->setProperty("chosen", i);
+        shot(QString("space-%1").arg(i));
+    }
+    // A drag turns it.
+    const double before3d = space->property("turn").toDouble();
+    const QPoint middle = space->mapToScene(QPointF(space->width() / 2, space->height() / 2)).toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, middle);
+    QTest::mouseMove(window, middle + QPoint(60, 0));
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, middle + QPoint(60, 0));
+    QVERIFY(space->property("turn").toDouble() < before3d - 0.2);
+    explain->setProperty("solid", false);
     // A slip is asked about even by someone who keeps every other doubt.
     SweepResult slipped = PretendRoom{true, 1}.measure();
     slipped.doubt = "slipped", slipped.slipped = true;
