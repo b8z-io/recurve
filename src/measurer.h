@@ -201,6 +201,7 @@ private:
     void onFinished(const QVector<float> &recording, int lead);
     void workOut();
     void workOutTiming();
+    QVariantList drumHit(bool right) const;
     void workOutPlace();
     QVariantMap explain(bool right, const Correction &correction, const CorrectionSettings &settings) const;
     Response calibrated(Response response) const;
@@ -259,6 +260,7 @@ private:
         bool worth = false;
         LateBass latest; // before
         double latestAfter = 0.0; // the same note, lined up
+        double lowestHz = 60.0;   // below it the speakers give up
     };
     Lined m_lined[2];
     Response m_checked[2];

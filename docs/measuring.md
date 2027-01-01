@@ -235,6 +235,16 @@ It is shown whatever **Range** is set to, but only corrected on **Full**.
 How many milliseconds late each note is. Lower and flatter is tighter. Green
 marks where all positions agree; only that can be corrected.
 
+**One drum hit**, below the graph, shows the same as time. Each bar is one part of
+the hit, from the deep bass to the click of the stick. Dark is how long Recurve
+holds it back, light is how late the speaker and the room make it, and the mark at
+the end is when it reaches you. The thin line is the click: the closer the marks
+are to it, the tighter the hit. **Without** and **With** switch the filter off and
+on in the picture only, not in what you hear. A part is left out when your
+speakers do not play that low, or when the positions do not agree on it.
+
+The **?** beside **Timing** on the Measure screen opens this page.
+
 The list has the strongest echoes and how much further each one travelled. Enter
 your room under [Room](#room) and it says which surface each one came off, and
 where to put something soft. That does what no filter can.

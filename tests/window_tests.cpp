@@ -404,6 +404,22 @@ void WindowTests::explainsWhatItHeard() {
     window->resize(1200, 840);
     explain->setProperty("view", "timing");
     shot("timing-named");
+    // The drum hit: lined up, and as it was.
+    auto *hit = explain->findChild<QQuickItem *>("drumHit");
+    QVERIFY(hit && hit->isVisible() && hit->property("lined").toBool());
+    const QString with = hit->property("says").toString();
+    hit->setProperty("on", false);
+    QVERIFY(!with.isEmpty() && hit->property("says").toString() != with);
+    shot("timing-without");
+    hit->setProperty("on", true);
+    window->resize(860, 600);
+    shot("timing-small");
+    window->resize(1200, 840);
+    measurer.setTiming("off");
+    QTRY_VERIFY(!hit->property("lined").toBool());
+    shot("timing-off");
+    measurer.setTiming("full");
+    QTRY_VERIFY(hit->property("lined").toBool());
     explain->setProperty("view", "fit");
     shot("fit-named");
     measurer.setShowFft(true);

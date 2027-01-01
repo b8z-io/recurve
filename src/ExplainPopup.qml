@@ -34,7 +34,7 @@ Popup {
         "decay": qsTr("What is left of each bass note as time goes on. A peak that still stands in the last colours is a note the room keeps ringing."),
         "filters": qsTr("Every filter's own shape. Point at one in the list to pick it out."),
         "speaker": qsTr("The speaker without the room, from the sweep up close. Straighter is more neutral."),
-        "timing": qsTr("How late each note arrives beyond what its loudness explains. Lower and flatter is tighter."),
+        "timing": qsTr("How late each note arrives beyond what its loudness explains. Lower and flatter is tighter. Nothing can make the bass come sooner, so all else waits for it."),
         "room": qsTr("Where the echoes and the bass come from, worked out from your room's sizes. Under Measurements, type them in or drag the speakers and the seat. Nothing here changes the correction."),
         "check": qsTr("The correction played and measured for real, against the first position.")
     })
@@ -176,16 +176,29 @@ Popup {
             Layout.fillHeight: true
             spacing: 14
 
-            ExplainGraph {
-                id: graph
-                objectName: "explainGraph"
+            ColumnLayout {
                 visible: popup.view !== "room"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                data_: popup.shown
-                view: popup.view
-                fine: measurer.showFft
-                chosen: popup.chosen
+                spacing: 8
+
+                ExplainGraph {
+                    id: graph
+                    objectName: "explainGraph"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    data_: popup.shown
+                    view: popup.view
+                    fine: measurer.showFft
+                    chosen: popup.chosen
+                }
+                DrumHit {
+                    objectName: "drumHit"
+                    visible: popup.view === "timing" && hits.length > 1
+                    Layout.fillWidth: true
+                    hits: popup.shown.hit || []
+                    lined: measurer.result.lined === true
+                }
             }
             RoomPlan {
                 id: plan

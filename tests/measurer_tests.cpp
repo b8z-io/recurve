@@ -380,6 +380,37 @@ void MeasurerTests::waitsForALateSubwoofer() {
     QVERIFY2(measurer.result().value("timing").toString().contains("ms late now"),
              qPrintable(measurer.result().value("timing").toString()));
 
+    // One drum hit, for both speakers: the click waits longest, the bass least,
+    // and lands closer to it than before.
+    const QVariantMap curves = measurer.result().value("curves").toMap();
+    for (const QString side : {"left", "right"}) {
+        const QVariantList hit = curves.value(curves.contains(side) ? side : side + "Shared").toMap().value("hit").toList();
+        QVERIFY(hit.size() > 2);
+        const QVariantMap low = hit.first().toMap(), click = hit.last().toMap();
+        QCOMPARE(click.value("freq").toInt(), 3000);
+        const auto of = [](const QVariantMap &part, const char *key) { return part.value(key).toDouble(); };
+        QVERIFY(std::abs(of(click, "held") - latency) < 1.0);
+        QVERIFY(of(low, "held") < of(click, "held") - 5.0);
+        QVERIFY(of(low, "after") - of(click, "after") < 0.6 * (of(low, "late") - of(click, "late")));
+        QVERIFY(of(low, "after") >= 0.0);
+
+        // And the wait is the filter's own, from how its phase turns.
+        const QVector<float> own = phaseFilter(timing.left, 48000, latency);
+        const auto phase = [&](double freq) {
+            std::complex<double> sum = 0.0;
+            for (int i = 0; i < own.size(); ++i)
+                sum += double(own[i]) * std::polar(1.0, -2.0 * M_PI * freq * (i / 48000.0 - latency / 1000.0));
+            return std::arg(sum);
+        };
+        for (const QVariant &part : hit) {
+            const double freq = part.toMap().value("freq").toDouble();
+            const double turn = std::remainder(phase(freq + 0.5) - phase(freq - 0.5), 2.0 * M_PI);
+            const double waits = latency - 1000.0 * turn / (2.0 * M_PI);
+            QVERIFY2(std::abs(waits - of(part.toMap(), "held")) < 2.0,
+                     qPrintable(QString("%1 Hz: %2, shown as %3").arg(freq).arg(waits).arg(of(part.toMap(), "held"))));
+        }
+    }
+
     // Time and nothing else: flat within a quarter of a decibel.
     const QVector<float> filter = phaseFilter(timing.left, 48000, latency);
     for (double freq = 25; freq < 18000; freq *= 1.06) {

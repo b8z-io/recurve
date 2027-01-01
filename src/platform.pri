@@ -11,7 +11,7 @@ win32 {
         $$PWD/windows/tap_windows.cpp
     LIBS += -lole32 -lshell32 -lavrt -luuid -lpropsys
     RC_ICONS = $$PWD/windows/recurve.ico
-    VERSION = 0.14.0
+    VERSION = 0.15.0
 } else {
     QT += dbus
     CONFIG += link_pkgconfig

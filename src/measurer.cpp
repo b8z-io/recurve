@@ -619,8 +619,9 @@ void Measurer::workOutTiming() {
     // and held back differently it would cancel itself.
     const Correction bass = correctRoom(averageResponses(responses), CorrectionSettings{}, kRate);
     const Lateness together = lateness(all, kRate);
+    const double lowestHz = bass.ok ? bass.lowestHz : 60.0;
     Timing timing;
-    timing.left = timing.right = undoLateness(together, bass.ok ? bass.lowestHz : 60.0);
+    timing.left = timing.right = undoLateness(together, lowestHz);
     const double latencyMs = phaseLatencyMs(timing);
     const QVector<float> filter = phaseFilter(timing.left, kRate, latencyMs);
     const int latency = qRound(latencyMs * kRate / 1000.0);
@@ -629,6 +630,7 @@ void Measurer::workOutTiming() {
         Lined &lined = m_lined[side];
         lined.before = lateness(impulses[side], kRate);
         lined.later = timing.left;
+        lined.lowestHz = lowestHz;
         QVector<QVector<float>> after;
         for (const QVector<float> &impulse : std::as_const(impulses[side]))
             after << convolved(impulse, filter).mid(latency - kKeptEarly * kRate / 48000, kKeptLength);
@@ -647,6 +649,33 @@ void Measurer::workOutTiming() {
         lined.latestAfter = latestAfter;
         lined.worth = m_positions.size() >= kPositionsForPhase && to < kWorthLining * from;
     }
+}
+
+// What a drum is made of, lowest first: how late each part is by itself, how
+// long the filter holds it back, and when it arrives with it.
+QVariantList Measurer::drumHit(bool right) const {
+    const Lined &lined = m_lined[right];
+    QVariantList parts;
+    if (lined.before.ms.isEmpty())
+        return parts;
+    const double latencyMs = m_timing.phase() ? phaseLatencyMs(m_timing) : 0.0;
+    const int notes[] = {45, 60, 120, 3000};
+    for (int part = 0; part < 4; ++part) {
+        const int i = qRound(24.0 * std::log2(notes[part] / 20.0));
+        // Nothing to say about a note that is not played, or that the
+        // positions do not agree on.
+        if (part < 3 && (notes[part] < lined.lowestHz || lined.before.steady[i] < 0.65))
+            continue;
+        QVariantMap one{{"part", part}, {"freq", notes[part]}, {"late", lined.before.ms[i]}};
+        if (m_timing.phase()) {
+            // What the filter does, not what it was asked for: it is too short
+            // to follow every turn of the curve.
+            one.insert("held", latencyMs + lined.after.ms[i] - lined.before.ms[i]);
+            one.insert("after", latencyMs + lined.after.ms[i]);
+        }
+        parts.append(one);
+    }
+    return parts;
 }
 
 QVariantMap Measurer::explain(bool right, const Correction &correction, const CorrectionSettings &settings) const {
@@ -727,6 +756,7 @@ QVariantMap Measurer::explain(bool right, const Correction &correction, const Co
     map.insert("steady", numbers(lined.before.steady));
     if (m_timing.phase())
         map.insert("lateAfter", numbers(lined.after.ms));
+    map.insert("hit", drumHit(right));
     if (!m_checked[right].isEmpty()) {
         QVariantList before, after;
         const Response seat = calibrated(right ? m_positions.first().right : m_positions.first().left);

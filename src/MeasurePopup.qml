@@ -314,6 +314,20 @@ Popup {
                 chosen: measurer.timing
                 onPicked: (key) => measurer.timing = key
             }
+            Choice {
+                objectName: "timingButton"
+                visible: measurer.canTime
+                enabled: measurer.result.ok === true
+                sides: 9
+                options: [["timing", "?"]]
+                onPicked: (key) => {
+                    explain.view = key
+                    explain.open()
+                }
+                HoverHandler { id: overTiming }
+                ToolTip.visible: overTiming.hovered
+                ToolTip.text: qsTr("See what the timing does")
+            }
             ToneSlider {
                 text: qsTr("Strength")
                 hint: qsTr("How much of the correction to make. Less keeps more of the room's own character.")

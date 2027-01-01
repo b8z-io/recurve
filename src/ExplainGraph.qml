@@ -11,7 +11,15 @@ Item {
     property int chosen: -1 // the filter or hint pointed at in the list
 
     readonly property bool time: view === "timing"
-    readonly property real highest: time ? 24 : view === "filters" ? 9 : view === "fft" || view === "decay" ? 18 : 15
+    // Late bass needs more room than most.
+    readonly property real latest: {
+        var most = 24
+        var late = time && data_ ? data_.late || [] : []
+        for (var i = 24; i < late.length; i++) // from 40 Hz
+            most = Math.max(most, Math.min(48, Math.ceil(late[i] / 6) * 6))
+        return most
+    }
+    readonly property real highest: time ? latest : view === "filters" ? 9 : view === "fft" || view === "decay" ? 18 : 15
     readonly property real lowest: time ? -6 : view === "filters" ? -18 : view === "fft" || view === "decay" ? -48 : -21
     readonly property real highestHz: view === "decay" ? 500 : 20000
     readonly property var colours: ["#E07A5F", "#81B29A", "#F2CC8F", "#7FB0E0", "#C58BD6", "#E0A15F", "#8FD0C6",
